@@ -47,6 +47,7 @@ export default function GrandTreeApp() {
   const motion = useRef({ x: 0, y: 0 })
   const dialog = useRef<HTMLDialogElement>(null)
   const toast = useRef(0)
+  const meter = useRef<HTMLOutputElement>(null)
   const lastTap = useRef({ time: 0, x: 0, y: 0 })
   const touch = useRef({ id: -1, x: 0, y: 0, time: 0 })
   const notify = useCallback((text: string) => {
@@ -105,7 +106,7 @@ export default function GrandTreeApp() {
       }}>
       <SceneBoundary>
         <Suspense fallback={null}>
-          <Scene {...{ dense, sceneState, reset, active, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
+          <Scene automatic={mode === 'auto'} {...{ meter, dense, sceneState, reset, active, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
         </Suspense>
         {!ready && <Loading/>}
       </SceneBoundary>
@@ -141,14 +142,14 @@ export default function GrandTreeApp() {
         {panel === 'settings' ? <>
           <label>标题<input maxLength={24} value={title} onChange={e => setTitle(e.target.value)} placeholder="Merry Christmas"/></label>
           <label>祝福语<input maxLength={36} value={wish} onChange={e => setWish(e.target.value)} placeholder="写下一句祝福"/></label>
-          <h3>画质</h3>
+          <h3>画质 <output ref={meter} aria-live="off">测量帧率中…</output></h3>
           <div className="options">
             {(['auto', 'low', 'medium', 'high'] as const).map(k => <button key={k} aria-pressed={mode === k} onClick={() => {
               setMode(k)
               if (k === 'auto') setAutomatic(recommended())
             }}>{k === 'auto' ? '自动' : levels[k].name}</button>)}
           </div>
-          <p className="note">当前{quality.name} · {quality.foliage.toLocaleString()} 个粒子 · {quality.bloom ? '辉光已开启' : '轻量光效'}</p>
+          <p className="note">当前{quality.name} · {quality.foliage.toLocaleString()} 根松针 · {quality.bloom ? '柔光与星芒' : '轻量柔光'}</p>
           <label className="density"><input type="checkbox" checked={dense} onChange={e => setDense(e.target.checked)}/>经典密集挂饰（{quality.ornaments} 张）</label>
           <p className="note">设置自动保存在此设备。张开手掌散开，握拳聚合，移动手掌可调整视角。</p>
         </> : <AlbumPanel {...album}/> }

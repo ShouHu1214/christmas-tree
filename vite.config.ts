@@ -17,16 +17,18 @@ export default defineConfig({
     apply: 'build',
     closeBundle() {
       const assets = readdirSync('dist/assets').map(name => 'assets/' + name)
+      const cameraAsset = (file: string) => /vision_bundle|vision\.worker/.test(file)
       // Older service workers intercept index.html, including URLs with a query.
       // This path gives existing installs an immediate way to open the revised app.
       writeFileSync('dist/play.html', readFileSync('dist/index.html'))
+      writeFileSync('dist/latest.html', readFileSync('dist/index.html'))
       const core = [
         'index.html', 'play.html', 'manifest.webmanifest', 'noel.svg', 'noel-180.png', 'noel-192.png', 'noel-512.png',
-        ...assets.filter(file => !file.includes('vision_bundle')),
+        ...assets.filter(file => !cameraAsset(file)),
         ...Array.from(photos.values(), name => 'photos/' + name),
       ]
       const vision = [
-        ...assets.filter(file => file.includes('vision_bundle')),
+        ...assets.filter(cameraAsset),
         ...readdirSync('dist/vision').map(name => 'vision/' + name),
       ]
       const template = readFileSync('sw.js', 'utf8')

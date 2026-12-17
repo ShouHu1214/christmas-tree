@@ -1,9 +1,9 @@
 import type { MutableRefObject } from 'react'
 
 export const levels = {
-  low:    { name: '流畅', foliage: 8000,  lights: 180, elements: 45,  ornaments: 36,  dpr: 1,    bloom: false },
-  medium: { name: '均衡', foliage: 15000, lights: 300, elements: 100, ornaments: 80,  dpr: 1.4,  bloom: false },
-  high:   { name: '高清', foliage: 45000, lights: 400, elements: 200, ornaments: 300, dpr: 2,    bloom: true },
+  low:    { name: '流畅', foliage: 12000, needle: .205, atlas: 1280,  lights: 180, elements: 45,  ornaments: 36,  dpr: 1,    bloom: false },
+  medium: { name: '均衡', foliage: 24000, needle: .133, atlas: 1792, lights: 300, elements: 100, ornaments: 80,  dpr: 1.4,  bloom: false },
+  high:   { name: '高清', foliage: 48000, needle: .087, atlas: 3072, lights: 400, elements: 200, ornaments: 300, dpr: 2,    bloom: true },
 }
 export type Level = keyof typeof levels
 export type Quality = typeof levels[Level]
@@ -14,6 +14,8 @@ export interface SceneProps {
   sceneState: TreeState
   motion: Motion
   active: boolean
+  meter: React.RefObject<HTMLOutputElement>
+  automatic: boolean
   reset: number
   quality: Quality
   photos: Photo[]

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GestureRecognizer } from '@mediapipe/tasks-vision'
+import type { Detector } from './handModel'
+import { makeDetector } from './detector'
 import { trackHands } from './handFrames'
 import { Icon } from './Icon'
 import type { Motion, TreeState } from './settings'
@@ -52,12 +53,14 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
     const overlay = canvas.current!
     let closed = false
     let stream: MediaStream | undefined
-    let model: GestureRecognizer | undefined
+    const controller = new AbortController()
+    let model: Detector | undefined
     let timer = 0
     let stopTracking: (() => void) | undefined
     function release() {
       if (closed) return
       closed = true
+      controller.abort()
       stopTracking?.()
       clearTimeout(timer)
       motion.current = { x: 0, y: 0 }
@@ -91,16 +94,8 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
       }, 6000)
       try {
         const tasks = await import('@mediapipe/tasks-vision')
-        const vision = await tasks.FilesetResolver.forVisionTasks(source.slice(0, -1))
         if (closed) return
-        const load = (delegate: 'GPU' | 'CPU') => tasks.GestureRecognizer.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: source + 'gesture_recognizer.task', delegate },
-          runningMode: 'VIDEO', numHands: 1,
-          minHandDetectionConfidence: .33, minHandPresenceConfidence: .38, minTrackingConfidence: .4
-        })
-        let instance: GestureRecognizer
-        try { instance = await load('CPU') }
-        catch { if (closed) return; instance = await load('GPU') }
+        const instance = await makeDetector(tasks, source, controller.signal)
         if (closed) { instance.close(); return }
         model = instance
         clearTimeout(timer)

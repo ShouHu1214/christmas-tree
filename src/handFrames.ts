@@ -1,4 +1,4 @@
-import type { GestureRecognizer } from '@mediapipe/tasks-vision'
+import type { Detector } from './handModel'
 import type { Motion, TreeState } from './settings'
 import { handPose, poseTracker } from './hand'
 
@@ -7,7 +7,7 @@ interface Loop {
   player: HTMLVideoElement
   overlay: HTMLCanvasElement
   vision: Vision
-  model: GestureRecognizer
+  model: Detector
   motion: Motion
   onGesture: (state: TreeState) => void
   status: (text: string) => void
@@ -27,7 +27,8 @@ export function trackHands({ player, overlay, vision, model, motion, onGesture, 
   let zoom = 1, blank = 0
   const idle = () => { motion.current = { x: 0, y: 0 } }
 
-  function processFrame(now: number) {
+  let stopped = false
+  async function processFrame(now: number) {
     const width = player.videoWidth, height = player.videoHeight
     if (!width || !height || player.readyState < 2) {
       idle()
@@ -60,7 +61,8 @@ export function trackHands({ player, overlay, vision, model, motion, onGesture, 
       }
     }
 
-    const result = model.recognizeForVideo(input, now)
+    const result = await model.detect(input, now)
+    if (stopped) return
     const hand = result.landmarks[0]
     ctx?.clearRect(0, 0, w, h)
     if (!hand || hand.length < 21) {
@@ -86,15 +88,16 @@ export function trackHands({ player, overlay, vision, model, motion, onGesture, 
     }
   }
 
-  function tick(now: number) {
+  async function tick(now: number) {
     // The video clock can be stationary in an embedded browser. Use the
     // animation clock for monotonic model timestamps even in that case.
     if (now - last >= 88) {
       last = now
       try {
-        processFrame(now)
+        await processFrame(now)
         errors = 0
       } catch {
+        if (stopped) return
         if (!direct) {
           direct = true
           zoom = 1
@@ -105,11 +108,12 @@ export function trackHands({ player, overlay, vision, model, motion, onGesture, 
         }
       }
     }
-    raf = requestAnimationFrame(tick)
+    if (!stopped) raf = requestAnimationFrame(tick)
   }
   status('正在检测手掌…')
   raf = requestAnimationFrame(tick)
   return () => {
+    stopped = true
     cancelAnimationFrame(raf)
     idle()
     ctx?.clearRect(0, 0, overlay.width, overlay.height)

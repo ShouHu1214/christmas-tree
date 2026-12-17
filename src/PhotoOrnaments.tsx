@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { decode } from './album'
@@ -9,7 +9,6 @@ const defaults = __DEFAULT_PHOTOS__.map(file => import.meta.env.BASE_URL + 'phot
 
 // Each atlas has a bounded memory footprint. Update the GPU only once after decoding.
 export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: SceneProps) {
-  const mesh = useRef<THREE.InstancedMesh>(null)
   const [atlas, setAtlas] = useState<{texture: THREE.CanvasTexture; side: number; total: number}>()
   const count = dense ? quality.ornaments : Math.min(quality.ornaments, Math.max(photos.length || defaults.length, quality.bloom ? 24 : 16))
   const [page, setPage] = useState(0)
@@ -31,7 +30,7 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
     let cancelled = false
     async function build() {
       if (!side) return
-      const tile = Math.min(384, Math.floor((quality.bloom ? 4096 : 2048) / side))
+      const tile = Math.min(384, Math.floor(quality.atlas / side))
       const canvas = document.createElement('canvas')
       canvas.width = canvas.height = tile * side
       const ctx = canvas.getContext('2d')
@@ -61,40 +60,41 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
     }
     const timer = setTimeout(build, 110)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [sources, quality, side, notify])
+  }, [sources, quality.atlas, side, notify])
   useEffect(() => () => atlas?.texture.dispose(), [atlas])
-  const data = useMemo(() => Array.from({length:count}, (_, i) => {
-    const y = 7 - (i + .3) / count * 17.5
-    const r = (11 - y) / 22 * 9 + .62
-    const theta = i * 2.4 + .18
-    const tree = new THREE.Vector3(r * Math.sin(theta), y, r * Math.cos(theta))
-    const chaos = new THREE.Vector3(Math.random() * 32 - 16, Math.random() * 26 - 13, Math.random() * 30 - 14)
-    return { tree, chaos, pos: tree.clone(), theta, tilt: Math.sin(i*19) * .25 }
-  }), [count])
-  const dummy = useMemo(() => new THREE.Object3D(), [])
+  const motion = useMemo(() => ({ time: {value:0}, formed:{value:1} }), [])
   useFrame(({clock}, delta) => {
-    if (!mesh.current) return
-    const formed = sceneState === 'FORMED'
-    const time = clock.elapsedTime
-    data.forEach(({ pos, tree, chaos, theta, tilt }, i) => {
-      pos.lerp(formed ? tree : chaos, 1 - Math.exp(-delta * 2.6))
-      dummy.position.copy(pos)
-      dummy.rotation.set(-.1, formed ? theta : Math.sin(i + time * .45), tilt + .05 * Math.sin(time + i))
-      dummy.scale.setScalar(formed ? dense ? 1.1 : (photos.length ? 1.75 : 1.03) * Math.min(1, Math.sqrt(32 / count)) : 2.35)
-      dummy.updateMatrix()
-      mesh.current!.setMatrixAt(i, dummy.matrix)
-    })
-    mesh.current.instanceMatrix.needsUpdate = true
+    motion.time.value = clock.elapsedTime
+    motion.formed.value = THREE.MathUtils.damp(
+      motion.formed.value, sceneState === 'FORMED' ? 1 : 0, 2.65, Math.min(delta, .1))
   })
+  const scale = dense ? 1.1 : (photos.length ? 1.75 : 1.03) * Math.min(1, Math.sqrt(32 / count))
   if (!atlas || !side) return null
-  return <instancedMesh ref={mesh} args={[undefined, undefined, count]} frustumCulled={false}>
+  return <instancedMesh args={[undefined, undefined, count]} frustumCulled={false}>
     <planeGeometry args={[1,1.16]}/>
-    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
+    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
       vertexShader={`
         varying vec2 coord; varying float tile;
+        uniform float time, formed, scale, count;
+        mat2 rotation(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
+        float random(float i) { return fract(sin(i*45.764)*43758.5453); }
         void main(){
-          tile = float(gl_InstanceID); coord = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
+          float i=float(gl_InstanceID);
+          tile=i; coord=uv;
+          float h=(i+.3)/count;
+          float y=7.-h*17.5;
+          float r=(11.-y)*.409+.65;
+          float a=i*2.4+.18;
+          vec3 base=vec3(sin(a)*r,y,cos(a)*r);
+          vec3 scatter=vec3(random(i+1.),random(i+32.),random(i+61.));
+          scatter=(scatter-.5)*vec3(32.,26.,30.);
+          vec3 p=position*mix(2.35,scale,formed);
+          p.xy=rotation(sin(i*19.)*.24+.045*sin(time+i))*p.xy;
+          p.yz=rotation(-.095)*p.yz;
+          float yaw=sin(i+time*.45);
+          float diff=atan(sin(a),cos(a))-yaw;
+          p.zx=rotation(yaw+formed*diff)*p.zx;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p+mix(scatter,base,formed),1.);
         }`}
       fragmentShader={`
         uniform sampler2D sheet; uniform float cols, total;

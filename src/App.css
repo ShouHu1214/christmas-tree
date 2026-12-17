@@ -91,3 +91,5 @@ input[type=text],input:not([type]) { display:block; width:100%; margin-top:8px; 
 }
 
 @media(min-width:851px) and (min-height:541px) { .greeting { top:clamp(16px,3.2vh,48px) } }
+
+.sheet output { float:right; color:#bad9c9; font-size:13px; font-variant-numeric:tabular-nums }

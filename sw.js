@@ -43,6 +43,14 @@ self.addEventListener('fetch', event => {
   request.search = ''
   if (request.href === self.registration.scope) request.pathname += 'index.html'
   const key = request.href
+  // A shared update link must be able to get past previous cache-first workers.
+  if (key === absolute('latest.html')) {
+    event.respondWith(fetch(event.request, {cache:'no-cache'}).catch(async () => {
+      const cached = await (await caches.open(version)).match(absolute('index.html'))
+      return cached || Response.error()
+    }))
+    return
+  }
   if (!known.has(key)) return
   event.respondWith((async () => {
     const cache = await caches.open(version)
