@@ -1,8 +1,8 @@
 // Build-time substitution keeps the cache specific to both this release and this path.
 const prefix = 'noel:' + self.registration.scope + ':'
-const version = prefix + "b24465b916072c14"
-const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-DNcoJf3m.css","assets/index-DX3reCVn.js","assets/Scene-__YNGhUk.js","photos/top.jpg"]
-const optional = ["assets/vision_bundle-WOoBLUQl.js","vision/gesture_recognizer.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm"]
+const version = prefix + "2ec72169d5ed3b79"
+const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-AW2_QLid.css","assets/index-Tk1EhAgW.js","assets/Scene-D49SYUbv.js","photos/top.jpg"]
+const optional = ["assets/vision.worker-DNyhhMnP.js","assets/vision_bundle-WOoBLUQl.js","vision/gesture_recognizer.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm"]
 const absolute = path => new URL(path, self.registration.scope).href
 const known = new Set([...core, ...optional].map(absolute))
 
@@ -43,6 +43,14 @@ self.addEventListener('fetch', event => {
   request.search = ''
   if (request.href === self.registration.scope) request.pathname += 'index.html'
   const key = request.href
+  // A shared update link must be able to get past previous cache-first workers.
+  if (key === absolute('latest.html')) {
+    event.respondWith(fetch(event.request, {cache:'no-cache'}).catch(async () => {
+      const cached = await (await caches.open(version)).match(absolute('index.html'))
+      return cached || Response.error()
+    }))
+    return
+  }
   if (!known.has(key)) return
   event.respondWith((async () => {
     const cache = await caches.open(version)
