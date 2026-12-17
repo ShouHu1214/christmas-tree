@@ -1,4 +1,4 @@
-import{r as we,j as Je,d as wx}from"./index-Tk1EhAgW.js";function Ex(r){return r&&r.__esModule&&Object.prototype.hasOwnProperty.call(r,"default")?r.default:r}/**
+import{r as we,j as Je,d as wx}from"./index-MCzkvhNZ.js";function Ex(r){return r&&r.__esModule&&Object.prototype.hasOwnProperty.call(r,"default")?r.default:r}/**
  * @license
  * Copyright 2010-2024 Three.js Authors
  * SPDX-License-Identifier: MIT
@@ -3971,7 +3971,8 @@ No matching component was found for:
         float f=smoothstep(0.,1.,formed);
         vec4 mv=modelViewMatrix*vec4(mix(position,goal,f),1.);
         gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp(details.x*zoom/-mv.z,2.,160.);
+        float giftScale = details.y == 1.0 ? 1.25 : 1.0;
+        gl_PointSize=clamp(details.x*giftScale*zoom/-mv.z,2.,160.);
         tint=dye;
         float angle=details.z+sin(time*(.28+details.x)+details.z)*mix(1.85,.12,f);
         shape=vec3(cos(angle),sin(angle),details.y);
