@@ -1,0 +1,10 @@
+Grand Luxury Interactive 3D Christmas Tree
+Original project by moleculemmeng020425, MIT License as stated in the upstream README.
+https://github.com/moleculemmeng020425/christmas-tree
+Mobile adaptation: https://github.com/ShouHu1214/christmas-tree
+
+MediaPipe Tasks Vision, Google, Apache License 2.0
+https://github.com/google-ai-edge/mediapipe
+https://www.apache.org/licenses/LICENSE-2.0
+Gesture Recognizer model (float16, version 1)
+https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task

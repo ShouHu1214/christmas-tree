@@ -1,72 +1,63 @@
-# 🎄 Grand Luxury Interactive 3D Christmas Tree
+# 圣诞记忆 · 3D 交互圣诞树
 
-> 一个基于 **React**, **Three.js (R3F)** 和 **AI 手势识别** 的高保真 3D 圣诞树 Web 应用。
+[打开圣诞树](https://shouhu1214.github.io/christmas-tree/) · [真机验收清单](ACCEPTANCE.md) · [上游项目](https://github.com/moleculemmeng020425/christmas-tree)
 
-这个项目不仅仅是一棵树，它是一个承载记忆的交互式画廊。成百上千个粒子、璀璨的彩灯和悬浮的拍立得照片共同组成了一棵奢华的圣诞树。用户可以通过手势控制树的形态（聚合/散开）和视角旋转，体验电影级的视觉盛宴。
+基于 moleculemmeng020425 的 **Grand Luxury Interactive 3D Christmas Tree**（上游提交 `78cc4e7`）改造。保留 React 18、Vite、Three.js、React Three Fiber、drei、MediaPipe 和原版素材，补充移动端操作、相册、画质管理与离线能力。原版配置为 15,000 个树叶粒子，高清档提高到 45,000 个。默认打开即成树。
 
-![Project Preview](public/preview.png)
-*(注：建议在此处上传一张你的项目运行截图)*
+## 在手机上使用
 
-## ✨ 核心特性
+用 iOS Safari 16+ 或新版 Android Chrome 打开上方 HTTPS 链接，需支持 WebGL 2。建议首次连接 Wi-Fi，等待静态资源缓存完成。iPhone 可在 Safari 的分享菜单选择“添加到主屏幕”，Android 可在 Chrome 菜单选择“添加到主屏幕”或“安装应用”。
 
-* **极致视觉体验**：由 45,000+ 个发光粒子组成的树身，配合动态光晕 (Bloom) 和辉光效果，营造梦幻氛围。
-* **记忆画廊**：照片以“拍立得”风格悬浮在树上，每一张都是一个独立的发光体，支持双面渲染。
-* **AI 手势控制**：无需鼠标，通过摄像头捕捉手势即可控制树的形态（聚合/散开）和视角旋转。
-* **丰富细节**：包含动态闪烁的彩灯、飘落的金银雪花、以及随机分布的圣诞礼物和糖果装饰。
-* **高度可定制**：**支持用户轻松替换为自己的照片，并自由调整照片数量。**
+| 想做什么 | 操作 |
+|---|---|
+| 看不同角度 | 单指拖动，或用鼠标拖动 |
+| 放大与复位 | 双指捏合或滚轮缩放，双击画面或点“复位” |
+| 散开与聚合 | 点中间的按钮，或启用手势后张开手掌、握拳 |
+| 换照片 | 点“相册 → 从相册添加照片”，可多选。点缩略图右上角删除，清空会恢复默认 |
+| 修改文字和画质 | 点右上角设置，编辑标题和祝福。自动模式根据设备和帧率降档，也可手动选择流畅、均衡、高清 |
+| 使用摄像头 | 点“开启手势”，允许前置摄像头。移动手掌调整视角。预览可以折叠，“关闭手势”会释放相机 |
 
-## 🛠️ 技术栈
+不授权相机仍可使用所有触屏交互。切到后台会释放摄像头、暂停场景，返回时仅在手势已开启的情况下尝试恢复。若系统阻止自动恢复，可重新点击开启。普通局域网 HTTP 地址一般无法启用摄像头或 Service Worker，本机开发可用 localhost。
 
-* **框架**: React 18, Vite
-* **3D 引擎**: React Three Fiber (Three.js)
-* **工具库**: @react-three/drei, Maath
-* **后期处理**: @react-three/postprocessing
-* **AI 视觉**: MediaPipe Tasks Vision (Google)
+## 照片和隐私
 
-## 🚀 快速开始
+- **链接只分享公共网页。** 相册和文字按设备、浏览器与站点来源保存，不随链接同步。更换浏览器、清理网站数据、隐私浏览或系统回收空间可能使本地内容不可用，请保留原片。
+- 导入时逐张使用浏览器原生解码及方向信息，把长边缩到最多 1200 像素，保存为 JPEG Blob 到 IndexedDB。不能解码的 HEIC 等文件会提示先转成 JPG 或 PNG。未新增图片转换依赖。
+- 摄像头画面、用户照片均在本地处理，无上传接口。只有标题、祝福和显示偏好存入 localStorage。不要把私人照片提交到公开仓库。
+- 上游 `public/photos/` 的 32 个 JPG 文件内容相同，构建时按内容去重加载。保留原文件，默认稀疏挂饰。开启“经典密集挂饰”后流畅、均衡、高清分别展示 36、80、300 个挂饰。自定义照片多于当前可见数量时每 14 秒轮换一组。照片通过纹理图集批量绘制，替换时释放旧纹理。
+- 所有手势模型、WASM、灯光和界面资源均由本站提供。核心离线缓存与手势资源分开，后者在后台按浏览器能力选择一个 WASM 版本，额外约 18 MB。缓存完成前断网或存储空间不足，手势可能暂时不可用。恢复联网后重试。更新后关闭旧标签页再打开可切换到新缓存。
 
-### 1. 环境准备
-确保你的电脑已安装 [Node.js](https://nodejs.org/) (建议 v18 或更高版本)。
+## 开发和检查
 
-### 2. 安装依赖
-在项目根目录下打开终端，运行：```bash npm install
-### 3. 启动项目
+建议使用 Node.js 22 或 24 与 npm。克隆仓库后在根目录执行下列命令。
+
+```sh
+npm ci
 npm run dev
-### 🖼️ 自定义照片
-### 1. 准备照片
-找到项目目录下的 public/photos/ 文件夹。
+```
 
-顶端大图/封面图：命名为 top.jpg（将显示在树顶的立体五角星上）。
+发布前执行以下检查。构建包含 TypeScript 类型检查，测试校验离线资源、相对路径、图标尺寸与手势模型摘要。
 
-树身照片：命名为 1.jpg, 2.jpg, 3.jpg ... 依次类推。
+```sh
+npm run lint
+npm run build
+npm test
+npm run preview
+```
 
-建议：使用正方形或 4:3 比例的图片，文件大小不宜过大（建议单张 500kb 以内以保证流畅度）
-### 2. 替换照片
-直接将你自己的照片复制到 public/photos/ 文件夹中，覆盖原有的图片即可。请保持文件名格式不变（1.jpg, 2.jpg 等）。
-### 3. 修改照片数量 (增加或减少)
-如果你放入了更多照片（例如从默认的 31 张增加到 100 张），需要修改代码以通知程序加载它们。
-打开文件：src/App.tsx
-找到大约 第 19 行 的代码：// --- 动态生成照片列表 (top.jpg + 1.jpg 到 31.jpg) ---
-const TOTAL_NUMBERED_PHOTOS = 31; // <--- 修改这个数字！
-### 🖐️ 手势控制说明
-* **本项目内置了 AI 手势识别系统，请站在摄像头前进行操作（屏幕右下角有 DEBUG 按钮可查看摄像头画面）**：
-🖐 张开手掌 (Open Palm)	Disperse (散开)	圣诞树炸裂成漫天飞舞的粒子和照片
-✊ 握紧拳头 (Closed Fist)	Assemble (聚合)	所有元素瞬间聚合成一棵完美的圣诞树
-👋 手掌左右移动	旋转视角	手向左移，树向左转；手向右移，树向右转
-👋 手掌上下移动	俯仰视角	手向上移，视角抬高；手向下移，视角降低
-### ⚙️ 进阶配置
-* **如果你熟悉代码，可以在 src/App.tsx 中的 CONFIG 对象里调整更多视觉参数**：
-  const CONFIG = {
-  colors: { ... }, // 修改树、灯光、边框的颜色
-  counts: {
-    foliage: 15000,   // 修改树叶粒子数量 (配置低可能会卡)
-    ornaments: 300,   // 修改悬挂的照片/拍立得数量
-    lights: 400       // 修改彩灯数量
-  },
-  tree: { height: 22, radius: 9 }, // 修改树的大小
-  // ...
-};
-### 📄 License
-MIT License. Feel free to use and modify for your own holiday celebrations!
-### Merry Christmas! 🎄✨
+Vite 使用相对路径，`dist/` 可以部署在站点根目录或 `/christmas-tree/`。Service Worker 仅在生产构建中注册。请通过 HTTP 服务检查，避免直接双击 HTML。3D 场景与手势依赖拆分加载，Three.js 场景包有体积提示。
+
+## GitHub Pages 部署
+
+当前仓库使用 `main` 保存源码，`gh-pages` 存放编译后的静态文件。无需后端、个人令牌文件或额外 npm 包。
+
+1. 确认 `git remote -v` 的 origin 指向自己的仓库，Git 有写入权限，已配置提交者信息。如使用 GitHub CLI，可运行 `gh auth login` 和 `gh auth setup-git`。
+2. 提交源码并推送到 main。按上面步骤构建和检查后执行 `npm run deploy`。脚本只将当前 dist 内容作为新提交推送到 origin 的 gh-pages 分支，不强制覆盖历史。
+3. 首次发布在 GitHub 仓库的 **Settings → Pages → Build and deployment** 选择 **Deploy from a branch → gh-pages → / (root) → Save**，启用 Enforce HTTPS。后续更新重新构建并运行部署脚本即可。[GitHub Pages 发布源说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+## 署名与资源
+
+原作者 [moleculemmeng020425](https://github.com/moleculemmeng020425/christmas-tree)，上游 README 声明 **MIT License**，保留原署名及声明。原仓库没有单独的 LICENSE 文件。第三方组件、模型和照片遵循各自的许可与使用条件。
+
+手势运行时取自锁文件中的 `@mediapipe/tasks-vision@0.10.22-rc.20250304`（Apache-2.0），[MediaPipe](https://github.com/google-ai-edge/mediapipe) 的 [Gesture Recognizer float16 v1 模型](https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task) 原样保存在 `public/vision/`。升级运行时时同步复制 npm 包 wasm 目录，并复测设备兼容性。
 

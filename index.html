@@ -1,13 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>christmas-tree</title>
+    <meta name="theme-color" content="#031b1c" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./noel.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./noel-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>圣诞记忆 · Merry Christmas</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p id="boot">正在点亮圣诞树…</p></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      setTimeout(function () {
+        const boot = document.getElementById('boot')
+        if (boot) boot.innerHTML = '网络较慢或加载失败，<a style="color:#ffdf9d" href="./">点击重新加载</a>'
+      }, 9500)
+    </script>
   </body>
 </html>
