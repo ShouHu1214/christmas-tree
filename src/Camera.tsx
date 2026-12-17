@@ -3,7 +3,6 @@ import type { Detector } from './handModel'
 import { makeDetector } from './detector'
 import { trackHands } from './handFrames'
 import { Icon } from './Icon'
-import type { WallCommand } from './wallGestures'
 import type { Motion } from './settings'
 import type { Action, Bindings } from './gestureActions'
 
@@ -11,8 +10,7 @@ interface Props {
   active: boolean
   enabled: boolean
   setEnabled: (enabled: boolean) => void
-  inWall: boolean
-  onWall: (command: WallCommand) => void
+  onPhoto: (holding: boolean) => void
   motion: Motion
   actions: Bindings
   onGesture: (action: Action) => void
@@ -22,9 +20,7 @@ interface Props {
 const source = new URL(import.meta.env.BASE_URL + 'vision/', document.baseURI).href
 const stop = (stream?: MediaStream) => stream?.getTracks().forEach(track => track.stop())
 
-export function Camera({ active, motion, actions, onGesture, notify, enabled, setEnabled, inWall, onWall }: Props) {
-  const wall = useRef(inWall)
-  useLayoutEffect(() => { wall.current = inWall }, [inWall])
+export function Camera({ active, motion, actions, onGesture, notify, enabled, setEnabled, onPhoto }: Props) {
   const [folded, setFolded] = useState(false)
   const [status, setStatus] = useState('')
   // Editing a binding should neither reacquire the camera nor reload the model.
@@ -111,13 +107,13 @@ export function Camera({ active, motion, actions, onGesture, notify, enabled, se
         model = instance
         clearTimeout(timer)
         stopTracking = trackHands({
-          player, overlay, vision: tasks, model, motion, bindings, onGesture, wall, onWall, status: setStatus, fail
+          player, overlay, vision: tasks, model, motion, bindings, onGesture, onPhoto, status: setStatus, fail
         })
       } catch { fail('手势资源未加载，请联网后重试') }
     }
     void start()
     return release
-  }, [enabled, active, motion, notify, onGesture, setEnabled, onWall])
+  }, [enabled, active, motion, notify, onGesture, setEnabled, onPhoto])
 
   return <>
     <button onClick={toggle} aria-pressed={enabled}><Icon name="hand"/>{enabled ? '关闭手势' : '开启手势'}</button>

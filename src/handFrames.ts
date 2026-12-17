@@ -1,7 +1,6 @@
 import type { Detector } from './handModel'
 import type { Motion } from './settings'
-import { wallTracker, type WallCommand } from './wallGestures'
-import { fingerMask, gestures, handPose, poseTracker, type Gesture } from './hand'
+import { fingerMask, gestures, handPose, isPinch, photoTracker, poseTracker } from './hand'
 import { actionLabel, assigned, type Bindings, type Action } from './gestureActions'
 
 type Vision = typeof import('@mediapipe/tasks-vision')
@@ -13,13 +12,12 @@ interface Loop {
   motion: Motion
   bindings: { current: Bindings }
   onGesture: (action: Action) => void
-  wall: { current: boolean }
-  onWall: (command: WallCommand) => void
+  onPhoto: (holding: boolean) => void
   status: (text: string) => void
   fail: (reason: string) => void
 }
 
-export function trackHands({ player, overlay, vision, model, motion, bindings, onGesture, wall, onWall, status, fail }: Loop) {
+export function trackHands({ player, overlay, vision, model, motion, bindings, onGesture, onPhoto, status, fail }: Loop) {
   // Read a modest CPU-backed image. Some Android camera textures show up on
   // screen but are black when imported directly into a second WebGL context.
   const buffer = document.createElement('canvas')
@@ -27,11 +25,9 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
   const ctx = overlay.getContext('2d')
   const draw = ctx && new vision.DrawingUtils(ctx)
   const confirm = poseTracker()
-  const gallery = wallTracker()
-  let resumeAfter = 0
-  let held: Gesture | null = null
+  const trackPhoto = photoTracker(onPhoto)
+  let showing = false, pinchHeld = false, suppressPalm = false
   let accepted: string | null = null
-  let wasInWall = false
   let raf = 0, last = -100, missed = 0, errors = 0
   let lastFrame = performance.now(), direct = !capture
   let zoom = 1, blank = 0
@@ -42,6 +38,7 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
     const width = player.videoWidth, height = player.videoHeight
     if (!width || !height || player.readyState < 2) {
       idle()
+      showing = trackPhoto(null, now)
       if (now - lastFrame > 8000) throw Error('相机没有输出画面')
       status('等待相机画面')
       return
@@ -73,19 +70,14 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
 
     const result = await model.detect(input, now)
     if (stopped) return
-    if (wall.current !== wasInWall) {
-      wasInWall = wall.current
-      gallery.clear()
-      if (!wall.current) resumeAfter = now + 600
-    }
     const hand = result.landmarks[0]
     ctx?.clearRect(0, 0, w, h)
     if (!hand || hand.length < 21) {
       idle()
       confirm(null, now)
-      gallery.clear()
+      showing = trackPhoto(null, now)
       missed++
-      if (missed >= 3) held = null
+      if (!showing && missed >= 4) suppressPalm = false
       if (missed >= 7) accepted = null
       // Search the centre at a second scale for smaller or more distant hands.
       if (!direct && missed % 6 === 0) zoom = zoom === 1 ? 1.55 : 1
@@ -95,26 +87,26 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
     missed = 0
     const points = hand.map(p => ({ ...p, x: (p.x - .5) / zoom + .5, y: (p.y - .5) / zoom + .5 }))
     const pose = handPose(points, result.gestures[0]?.[0], w / h)
-    if (wall.current) {
+    const { custom } = bindings.current
+    const mask = custom.length && pose !== 'Pinch' ? fingerMask(points, w / h) : null
+    const index = mask === null ? -1 : custom.findIndex(c => c.mask === mask && assigned(c.action))
+    const binding = custom[index]
+    const action = binding ? binding.action : pose ? bindings.current[pose] : 'NONE'
+    const name = binding ? '自定' + (index + 1) : pose ? gestures[pose] : ''
+    const key = assigned(action) ? (binding ? 'mask-' + mask : pose) : null
+    const wasShowing = showing
+    const match = action === 'WALL' || (showing && pinchHeld && isPinch(points, w / h, true))
+    showing = trackPhoto(match, now)
+    if (showing && !wasShowing) pinchHeld = pose === 'Pinch'
+    // Releasing the fingertips often looks exactly like the scatter command.
+    if (showing && pinchHeld) suppressPalm = true
+    else if (!wasShowing && pose !== 'Open_Palm' && pose !== 'Pinch') suppressPalm = false
+    if (match || showing || wasShowing || (suppressPalm && pose === 'Open_Palm')) {
       idle()
       confirm(null, now)
       accepted = null
-      held = pose
-      const command = gallery.update(points, pose, w / h, now)
-      if (command) onWall(command)
-      status('照片墙 · 挥手翻页')
-    } else if (now < resumeAfter || (held && pose === held)) {
-      idle()
-      status('已回到圣诞树')
+      status(showing ? '松开收回' : match ? '请保持 · ' + name : '再次捏合看下一张')
     } else {
-      held = null
-      const { custom } = bindings.current
-      const mask = custom.length && pose !== 'Pinch' ? fingerMask(points, w / h) : null
-      const index = mask === null ? -1 : custom.findIndex(c => c.mask === mask && assigned(c.action))
-      const binding = custom[index]
-      const action = binding ? binding.action : pose ? bindings.current[pose] : 'NONE'
-      const name = binding ? '自定' + (index + 1) : pose ? gestures[pose] : ''
-      const key = assigned(action) ? (binding ? 'mask-' + mask : pose) : null
       if (confirm(key, now)) {
         onGesture(action)
         accepted = key
@@ -157,6 +149,7 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
   raf = requestAnimationFrame(tick)
   return () => {
     stopped = true
+    if (showing) onPhoto(false)
     cancelAnimationFrame(raf)
     idle()
     ctx?.clearRect(0, 0, overlay.width, overlay.height)

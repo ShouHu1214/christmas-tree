@@ -65,7 +65,7 @@ export function GesturePanel({ actions, onChange, onPreview }: Props) {
     </div>
   }
   return <>
-    <p className="gestureNote">选择手势功能，或选“自定形态”让粒子组成你输入的文字或符号。照片墙内左右挥手翻页，握拳回到树形，其他手势暂停。</p>
+    <p className="gestureNote">选择手势功能，或选“自定形态”让粒子组成你输入的文字或符号。选“展示照片”后，保持手势看照片，松开收回，再做一次看下一张。</p>
     <div className="bindings">
       {(Object.keys(gestures) as Gesture[]).map(key => row(gestures[key], hints[key], actions[key],
         next => onChange({ ...actions, [key]: next })))}

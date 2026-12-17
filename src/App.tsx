@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { levels, preference, recommended, type Level, type TreeState } from './settings'
-import { PhotoWall } from './PhotoWall'
-import type { WallCommand } from './wallGestures'
+import { PhotoFocus } from './PhotoFocus'
+import { usePhotoFocus } from './usePhotoFocus'
 import { Camera } from './Camera'
 import { GesturePanel } from './GesturePanel'
 import { readBindings, type Action } from './gestureActions'
@@ -39,7 +39,10 @@ function Loading() {
 export default function GrandTreeApp() {
   const [sceneState, setSceneState] = useState<TreeState>('FORMED')
   const [enabled, setEnabled] = useState(false)
-  const [wall, setWall] = useState<{ index: number; direction: number } | null>(null)
+  const holdTimer = useRef(0)
+  const [recordMode, setRecordMode] = useState(false)
+  const exitingTap = useRef(false)
+  const exitTaps = useRef({ count: 0, time: 0 })
   const [reset, setReset] = useState(0)
   const [active, setActive] = useState(!document.hidden)
   const [ready, setReady] = useState(false)
@@ -67,6 +70,41 @@ export default function GrandTreeApp() {
     toast.current = window.setTimeout(() => setMessage(''), 4200)
   }, [])
   const album = useAlbum(notify)
+  const { focus, show, release } = usePhotoFocus(album.photos, active)
+  const onPhoto = useCallback((holding: boolean) => {
+    if (!holding) release('hand')
+    else if (!dialog.current?.open) show('hand')
+  }, [show, release])
+  const finishTouch = useCallback(() => {
+    clearTimeout(holdTimer.current)
+    touch.current.id = -1
+    release('touch')
+  }, [release])
+  useEffect(() => {
+    const interrupt = () => {
+      exitTaps.current.count = 0
+      finishTouch()
+    }
+    window.addEventListener('blur', interrupt)
+    document.addEventListener('visibilitychange', interrupt)
+    return () => {
+      window.removeEventListener('blur', interrupt)
+      document.removeEventListener('visibilitychange', interrupt)
+      clearTimeout(holdTimer.current)
+    }
+  }, [finishTouch])
+  function cancelTouch() {
+    if (touch.current.id !== -1) exitTaps.current.count = 0
+    finishTouch()
+  }
+  function enterRecordMode() {
+    dialog.current?.close()
+    clearTimeout(toast.current)
+    setMessage('')
+    lastTap.current.time = 0
+    exitTaps.current.count = 0
+    setRecordMode(true)
+  }
   const onReady = useCallback(() => setReady(true), [])
   const onSlow = useCallback(() => {
     if (mode === 'auto' && automatic !== 'low') {
@@ -96,6 +134,8 @@ export default function GrandTreeApp() {
     } catch { notify('浏览器禁用了本地存储，本次设置仅临时生效') }
   }, [title, wish, mode, dense, actions, notify])
   function openPanel(next: typeof panel) {
+    cancelTouch()
+    release()
     setPanel(next)
     if (dialog.current) {
       if (!dialog.current.open) dialog.current.showModal()
@@ -103,42 +143,65 @@ export default function GrandTreeApp() {
     }
   }
   const resetView = useCallback(() => setReset(n => n + 1), [])
-  const openWall = useCallback((index = 0) => {
-    dialog.current?.close()
-    motion.current = { x: 0, y: 0 }
-    setWall({ index, direction: 0 })
-  }, [])
-  const onWall = useCallback((command: WallCommand) => {
-    if (command === 'CLOSE') {
-      setWall(null)
-      setSceneState('FORMED')
-      motion.current = { x: 0, y: 0 }
-      resetView()
-    } else {
-      const direction = command === 'NEXT' ? 1 : -1
-      setWall(prev => prev && { index: prev.index + direction, direction })
-    }
-  }, [resetView])
   const onGesture = useCallback((action: Action) => {
-    if (dialog.current?.open) return
-    if (action === 'WALL') { openWall(); return }
+    if (dialog.current?.open || action === 'WALL') return
     if (action === 'RESET') resetView()
     else if (action !== 'NONE') {
       setSceneState(previous => typeof previous === 'object' && typeof action === 'object' &&
         previous.shape === action.shape ? previous : action)
     }
-  }, [resetView, openWall])
+  }, [resetView])
 
   const pattern = sceneState !== 'FORMED' && sceneState !== 'CHAOS'
-  return <main className={pattern ? 'showingPattern' : undefined}>
+  const classes = [pattern && 'showingPattern', focus?.held && 'viewingPhoto', recordMode && 'recordMode']
+  return <main className={classes.filter(Boolean).join(' ')}
+    onPointerDownCapture={() => { exitingTap.current = false }}
+    onClickCapture={e => {
+      // Some touch browsers send the last click to the newly revealed toolbar.
+      if (exitingTap.current && e.detail) {
+        exitingTap.current = false
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }}>
     <div className="stage"
       onPointerDown={e => {
-        touch.current = { id: e.isPrimary ? e.pointerId : -1, x: e.clientX, y: e.clientY, time: e.timeStamp }
-        if (!e.isPrimary) lastTap.current.time = 0
+        cancelTouch()
+        if (!e.isPrimary || e.button !== 0) {
+          lastTap.current.time = exitTaps.current.count = 0
+          return
+        }
+        touch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp }
+        holdTimer.current = window.setTimeout(() => {
+          lastTap.current.time = exitTaps.current.count = 0
+          show('touch')
+        }, 360)
       }}
+      onPointerMove={e => {
+        const start = touch.current
+        if (start.id === e.pointerId && Math.hypot(start.x - e.clientX, start.y - e.clientY) > 12) cancelTouch()
+      }}
+      onPointerCancel={cancelTouch}
+      onLostPointerCapture={cancelTouch}
+      onContextMenu={e => e.preventDefault()}
       onPointerUp={e => {
         const start = touch.current
-        if (start.id !== e.pointerId || Math.hypot(start.x - e.clientX, start.y - e.clientY) > 10 || e.timeStamp - start.time > 320) return
+        if (start.id !== e.pointerId) return
+        finishTouch()
+        if (Math.hypot(start.x - e.clientX, start.y - e.clientY) > 10 || e.timeStamp - start.time > 320) {
+          exitTaps.current.count = 0
+          return
+        }
+        if (recordMode) {
+          const taps = exitTaps.current
+          taps.count = e.timeStamp - taps.time <= 500 ? taps.count + 1 : 1
+          taps.time = e.timeStamp
+          if (taps.count === 4) {
+            exitingTap.current = true
+            setRecordMode(false)
+          }
+          return
+        }
         const prev = lastTap.current
         if (prev.time && e.timeStamp - prev.time < 350 && Math.hypot(prev.x - start.x, prev.y - start.y) < 32) {
           resetView()
@@ -147,15 +210,15 @@ export default function GrandTreeApp() {
       }}>
       <SceneBoundary>
         <Suspense fallback={null}>
-          <Scene automatic={mode === 'auto'} active={active && !wall} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
+          <Scene automatic={mode === 'auto'} active={active} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
         </Suspense>
         {!ready && <Loading/>}
       </SceneBoundary>
     </div>
-    <header>
+    <header aria-hidden={recordMode}>
       <div className="brand"><Icon name="tree" size={26}/><span>圣诞记忆</span></div>
       <div className="actions">
-        <Camera inWall={!!wall} {...{enabled,setEnabled,motion,active,notify,actions,onGesture,onWall}}/>
+        <Camera {...{enabled,setEnabled,motion,active,notify,actions,onGesture,onPhoto}}/>
         <button className="round" aria-label="设置" onClick={() => openPanel('settings')}><Icon name="tune"/></button>
       </div>
     </header>
@@ -163,7 +226,7 @@ export default function GrandTreeApp() {
       <h1 className={title.length > 18 ? 'long' : ''}>{title || 'Merry Christmas'}</h1>
       {wish && <p><i/>{wish}<i/></p>}
     </div>
-    <footer>
+    <footer aria-hidden={recordMode}>
       <nav aria-label="圣诞树操作">
         <button onClick={() => openPanel('photos')}><Icon name="photo"/>相册</button>
         <button className="primary" onClick={() => setSceneState(s => s === 'FORMED' ? 'CHAOS' : 'FORMED')}>
@@ -174,7 +237,7 @@ export default function GrandTreeApp() {
       </nav>
       <p className="tip"><span>单指旋转&emsp;·&emsp;双指缩放&emsp;·&emsp;双击复位</span><span>拖动旋转&emsp;·&emsp;滚轮缩放&emsp;·&emsp;双击复位</span></p>
     </footer>
-    {!dialog.current?.open && message && <div role="status" className="toast">{message}</div>}
+    {!recordMode && !dialog.current?.open && message && <div role="status" className="toast">{message}</div>}
     <dialog ref={dialog} className={panel === 'forms' ? 'formPicker' : undefined} aria-labelledby="panel-title" onClick={e => {
       if (e.target === e.currentTarget) dialog.current?.close()
     }}>
@@ -205,15 +268,20 @@ export default function GrandTreeApp() {
           <button className="toGestures" onClick={() => openPanel('gestures')}>
             <Icon name="hand"/>手势设置<Icon name="down" size={16}/>
           </button>
-          <p className="note">设置自动保存在此设备。</p>
+          <button className="toGestures recordButton" onClick={enterRecordMode} aria-label="录屏模式">
+            <Icon name="record"/>录屏模式<small>连点四次退出</small>
+          </button>
+          <p className="note">隐藏按钮和相机预览，请用系统录屏保存视频。</p>
         </> : panel === 'gestures' ? <GesturePanel actions={actions} onChange={setActions} onPreview={shape => {
           dialog.current?.close()
           onGesture({ shape })
-        }}/> : <AlbumPanel {...album} openWall={openWall}/> }
+        }}/> : <AlbumPanel {...album} preview={index => {
+          dialog.current?.close()
+          show('album', index)
+        }}/> }
         {message && <div className="inline" role="status">{message}</div>}
       </div>}
     </dialog>
-    {wall && <PhotoWall {...wall} photos={album.photos} title={title} enabled={enabled}
-      onCommand={onWall} onSelect={index => setWall({ index, direction: 0 })}/>}
+    {focus && <PhotoFocus key={focus.key} focus={focus}/>}
   </main>
 }

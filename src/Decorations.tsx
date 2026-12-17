@@ -1,4 +1,4 @@
-import { ShapeContext } from './shape'
+import { samplePattern, ShapeContext } from './shape'
 import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -31,11 +31,11 @@ function decorationData(count: number) {
 // One vertex per bauble, parcel or striped sweet. Shade the curved surface in
 // view space to keep specular highlights smooth at any zoom.
 export function Decorations({state,quality}:{state: TreeState; quality: Quality}) {
-  const { shapeAmount } = useContext(ShapeContext)
+  const { shapeAmount, pattern, progress, figureMix, turn } = useContext(ShapeContext)
   const {start,target,colors,info} = useMemo(()=>decorationData(quality.elements),[quality.elements])
-  const uniforms=useMemo(()=>({ shapeAmount, formed:{value:0}, zoom:{value:1}, time:{value:0} }),[shapeAmount])
+  const uniforms=useMemo(()=>({ shapeAmount, pattern, progress, figureMix, turn, formed:{value:0}, zoom:{value:1}, time:{value:0} }),[shapeAmount,pattern,progress,figureMix,turn])
   useFrame(({clock,gl,size},dt)=>{
-    uniforms.formed.value=THREE.MathUtils.damp(uniforms.formed.value,state==='FORMED'?1:0,3.1,Math.min(.1,dt))
+    uniforms.formed.value=THREE.MathUtils.damp(uniforms.formed.value,state==='CHAOS'?0:1,3.1,Math.min(.1,dt))
     uniforms.zoom.value=size.height*gl.getPixelRatio()*1.207
     uniforms.time.value=clock.elapsedTime
   })
@@ -48,16 +48,22 @@ export function Decorations({state,quality}:{state: TreeState; quality: Quality}
     </bufferGeometry>
     <shaderMaterial uniforms={uniforms} vertexShader={`
       uniform float formed,zoom,time,shapeAmount;
+      ${samplePattern}
       attribute vec3 goal,dye,details;
       varying vec3 tint,shape;
       void main(){
         float f=smoothstep(0.,1.,formed);
         vec4 mv=modelViewMatrix*vec4(mix(position,goal,f),1.);
+        if (shapeAmount>0.) {
+          vec3 target=patternPoint(readPattern(gl_VertexID*97+11,0).xyz,time);
+          target.z+=.35;
+          mv.xyz=mix(mv.xyz,target,shapeAmount);
+        }
         gl_Position=projectionMatrix*mv;
         float giftScale = details.y == 1.0 ? 1.25 : 1.0;
-        gl_PointSize=clamp(details.x*giftScale*zoom/-mv.z,2.,160.)*(1.-shapeAmount);
-        if(shapeAmount>=.99) gl_Position=vec4(2.,2.,2.,1.);
-        tint=dye;
+        gl_PointSize=clamp(details.x*giftScale*zoom/-mv.z,2.,160.)*mix(1.,.73*figureMix,shapeAmount);
+        if(shapeAmount*(1.-figureMix)>=.99) gl_Position=vec4(2.,2.,2.,1.);
+        tint=dye*depthLight(mv.xyz);
         float angle=details.z+sin(time*(.28+details.x)+details.z)*mix(1.85,.12,f);
         shape=vec3(cos(angle),sin(angle),details.y);
       }`} fragmentShader={`

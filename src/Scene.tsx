@@ -55,8 +55,9 @@ function View({ reset, motion, sceneState, onReady, quality, active, adjust, met
     const controls = orbit.current
     if (controls && !busy.current) {
       const v = velocity.current
-      v.x = THREE.MathUtils.damp(v.x, motion.current.x, 11, dt)
-      v.y = THREE.MathUtils.damp(v.y, motion.current.y, 11, dt)
+      const speed = sceneState === 'FORMED' || sceneState === 'CHAOS' ? 1 : .34
+      v.x = THREE.MathUtils.damp(v.x, motion.current.x * speed, 11, dt)
+      v.y = THREE.MathUtils.damp(v.y, motion.current.y * speed, 11, dt)
       const turn = Math.abs(v.x) > .008, tilt = Math.abs(v.y) > .008
       controls.autoRotate = !turn && !tilt && sceneState === 'FORMED'
       controls.autoRotateSpeed = .42 * dt * 60
@@ -113,7 +114,7 @@ export default function Scene(props: SceneProps) {
 
 function Tree(props: SceneProps) {
   const { sceneState, quality } = props
-  const shape = useShapeTransition(sceneState, props.notify)
+  const shape = useShapeTransition(sceneState, props.notify, props.reset)
   return <ShapeContext.Provider value={shape}>
     <Foliage state={sceneState} quality={quality} />
     <PhotoOrnaments {...props} />

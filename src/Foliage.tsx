@@ -56,16 +56,16 @@ function branches(count: number) {
 }
 
 export function Foliage({ state, quality }: { state: TreeState; quality: Quality }) {
-  const { shapeAmount, pattern, progress } = useContext(ShapeContext)
+  const { shapeAmount, pattern, progress, figureMix, turn } = useContext(ShapeContext)
   const uniforms = useMemo(() => ({
-    shapeAmount, pattern, progress, time: {value:0}, formed: {value:0}, width: {value:1}, pixel: {value:1}
-  }), [shapeAmount, pattern, progress])
+    shapeAmount, pattern, progress, figureMix, turn, time: {value:0}, formed: {value:0}, width: {value:1}, pixel: {value:1}
+  }), [shapeAmount, pattern, progress, figureMix, turn])
   const { roots, tips, cloud, light } = useMemo(() => branches(quality.foliage), [quality.foliage])
   useFrame(({ clock, gl, size }, dt) => {
     uniforms.time.value = clock.elapsedTime
     uniforms.pixel.value = 1 / (size.height * gl.getPixelRatio())
     uniforms.width.value = quality.needle
-    uniforms.formed.value = THREE.MathUtils.damp(uniforms.formed.value, state === 'FORMED' ? 1 : 0, 3.1, Math.min(dt,.1))
+    uniforms.formed.value = THREE.MathUtils.damp(uniforms.formed.value, state === 'CHAOS' ? 0 : 1, 3.1, Math.min(dt,.1))
   })
   return <mesh frustumCulled={false}>
     <bufferGeometry key={quality.foliage}>
@@ -95,25 +95,37 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
           vec4 mv=modelViewMatrix*vec4(centre,1.);
           vec3 targetTint=vec3(0.);
           float shimmer=0.;
+          float ribbon=0.;
+          float face=1.;
+          float drift=smoothstep(.93,1.,light.b);
           if(shapeAmount>0.) {
             shimmer=.5+.5*sin(time*(1.5+light.g*1.5)+phase);
             int id=gl_VertexID/3;
             vec4 point=readPattern(id,0);
+            vec4 material=readPattern(id,1);
+            ribbon=material.a;
+            vec3 n=normalize(turn*(material.rgb*2.-1.)+vec3(.001));
+            face=.68+.89*max(0.,dot(n,vec3(-.56,.61,.56)));
+            face+=.18*pow(1.-abs(n.z),3.);
             vec3 target=patternPoint(point.xyz,time);
             target.xy+=.055*vec2(wave,2.*shimmer-1.);
+            target+=drift*figureMix*(n*(1.75+.76*wave)+vec3(wave,shimmer-.5,light.g));
             mv.xyz=mix(mv.xyz,target,shapeAmount);
-            targetTint=readPattern(id,1).rgb*(.75+.34*shimmer+.11*corner.x);
+            targetTint=material.rgb*(.75+.34*shimmer+.11*corner.x);
             targetTint+=vec3(1.,.88,.63)*smoothstep(.93,1.,shimmer)*point.w*.56;
           }
           vec3 dir=mat3(modelViewMatrix)*tip;
           vec2 perp=normalize(vec2(-dir.y,dir.x)+vec2(.0001));
           float px=max(.001, -mv.z*pixel*.828);
           float w=max(px*1.25,width*(.66+light.g*.68));
+          w*=1.-.49*shapeAmount*figureMix;
           float speck=max(px*1.65, .028+.088*light.r);
           speck=mix(speck,max(px*2.05,.08+.105*shimmer),shapeAmount);
-          mv.xyz+=dir*(corner.x*f);
-          mv.xy+=perp*corner.y*mix(speck,w,f);
-          mv.xy+=vec2(perp.y,-perp.x)*speck*(corner.x-.5)*(1.-f);
+          float textAmount=shapeAmount*(1.-figureMix);
+          float needles=mix(f,figureMix,shapeAmount);
+          mv.xyz+=dir*(corner.x*needles)*(1.-.48*shapeAmount);
+          mv.xy+=perp*corner.y*mix(speck,w,needles);
+          mv.xy+=vec2(perp.y,-perp.x)*speck*(corner.x-.5)*(1.-needles);
           gl_Position=projectionMatrix*mv;
           float sun=light.r*light.r;
           vec3 green=mix(vec3(.016,.135,.115),vec3(.12,.61,.37),sun);
@@ -122,7 +134,14 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
           if(light.b>.964) green=mix(green,vec3(.69,.95,.82),.64*corner.x+.13);
           vec3 sparks=mix(vec3(.18,.72,.55),vec3(1.,.82,.46),step(.62,light.g));
           tint=mix(sparks*(.68+.28*wave+.18*corner.x),green,f);
-          tint=mix(tint,targetTint,shapeAmount);
+          // Keep each pine needle's original material. Only the bow and
+          // the ribbon catch a concentrated gold reflection.
+          float lightLevel=face*depthLight(mv.xyz);
+          vec3 evergreen=green*lightLevel*(1.08+.4*shimmer);
+          evergreen+=vec3(.8,.62,.32)*drift*(.1+.9*shimmer);
+          vec3 trim=vec3(1.,.69,.22)*lightLevel*(.92+.24*corner.x);
+          tint=mix(tint,mix(evergreen,trim,ribbon),shapeAmount*figureMix);
+          tint=mix(tint,targetTint,textAmount);
         }`}
       fragmentShader={`varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}`}/>
   </mesh>

@@ -15,15 +15,15 @@ interface Label { categoryName: string; score: number }
 
 // Checking the thumb and index first distinguishes a pinch from the three
 // extended fingers that the open-palm fallback also accepts.
-function isPinch(points: Point[], aspect: number) {
+export function isPinch(points: Point[], aspect: number, holding = false) {
   const distance = distances(points, aspect)
   const palm = distance(0, 9)
-  if (palm < .025 || distance(4, 8) > palm * .33 || distance(4, 9) < palm * .4) return false
+  if (palm < .025 || distance(4, 8) > palm * (holding ? .5 : .33) || distance(4, 9) < palm * (holding ? .29 : .4)) return false
   let straight = 0
   for (const tip of [12, 16, 20]) {
     if (distance(0, tip) - distance(0, tip - 2) > palm * .14) straight++
   }
-  return straight >= 2
+  return straight >= (holding ? 1 : 2)
 }
 
 function distances(points: Point[], aspect: number) {
@@ -112,5 +112,25 @@ export function poseTracker() {
     latched = pose
     lastMatch = lastFire = now
     return pose
+  }
+}
+
+// Only the leading and trailing edges reach React. Missing landmarks have
+// a longer grace period than a visible release, especially on slow cameras.
+export function photoTracker(onChange: (held: boolean) => void) {
+  let held = false, since = 0, last = -Infinity, frames = 0, lastSeen = -Infinity
+  return (match: boolean | null, now: number) => {
+    if (match !== null) lastSeen = now
+    if (now - last > 350) frames = 0
+    last = now
+    if (match === null || match === held) frames = 0
+    else if (++frames === 1) since = now
+    const lost = held && now - lastSeen >= 380
+    if (lost || (frames >= (held ? 2 : 3) && now - since >= (held ? 90 : 155))) {
+      held = !held
+      frames = 0
+      onChange(held)
+    }
+    return held
   }
 }

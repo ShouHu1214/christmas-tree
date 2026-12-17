@@ -10,7 +10,7 @@ export const actionNames = {
   GIFT: '礼物盒',
   SHAPE: '自定形态',
   RESET: '复位视角',
-  WALL: '照片墙',
+  WALL: '展示照片',
 } as const
 
 export type Action = TreeState | 'NONE' | 'RESET' | 'WALL'

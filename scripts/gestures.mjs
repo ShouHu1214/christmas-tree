@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { wallTracker } from '../src/wallGestures.ts'
-import { fingerMask, gestures, handPose, poseTracker } from '../src/hand.ts'
+import { isPinch, photoTracker, fingerMask, gestures, handPose, poseTracker } from '../src/hand.ts'
 import { actionLabel, assigned, defaultActions, readBindings } from '../src/gestureActions.ts'
 
 const points = mask => {
@@ -90,22 +89,26 @@ assert.equal(handPose(fist, undefined, 1), 'Closed_Fist')
 assert.equal(readBindings('{"Closed_Fist":"CHAOS"}').Pinch, 'WALL')
 assert.equal(readBindings('{"Pinch":"NONE"}').Pinch, 'NONE')
 
-const wall = wallTracker()
-const move = (time, x = 0, y = 0, pose = 'Open_Palm') =>
-  wall.update(points(31).map(p => ({ x: p.x+x, y: p.y+y })), pose, .75, time)
-assert.deepEqual([move(10),move(110,.08),move(210,.2)], [null,null,'NEXT'])
-assert.deepEqual([move(310,.11),move(410),move(510,-.11)], [null,null,null])
-assert.deepEqual([move(1000,.2),move(1100,.1),move(1200)], [null,null,'PREVIOUS'])
-assert.deepEqual([move(2000),move(2100,.1,.1),move(2200,.2,.22)], [null,null,null])
-wall.clear()
-assert.deepEqual([move(3000),move(3100),move(3200,.3)], [null,null,null])
-wall.clear()
-assert.equal(move(4000,0,0,'Closed_Fist'), null)
-assert.equal(move(4100,0,0,'Closed_Fist'), null)
-assert.equal(move(4200,0,0,'Pinch'), null)
-assert.equal(move(4300,0,0,'Closed_Fist'), null)
-assert.equal(move(4400,0,0,'Closed_Fist'), null)
-assert.equal(move(4500,0,0,'Closed_Fist'), null)
-assert.equal(move(4600,0,0,'Closed_Fist'), null)
-assert.equal(move(4700,0,0,'Closed_Fist'), 'CLOSE')
-console.log('Verified photo wall pinch, mirrored swipes, cooldown, jitter and intentional fist exit.')
+const near = pinch.map(p => ({ ...p }))
+near[8].x = .29
+assert.equal(isPinch(near, 1), false)
+assert.equal(isPinch(near, 1, true), true)
+assert.equal(isPinch(fist, 1, true), false)
+const events = []
+const hold = photoTracker(v => events.push(v))
+for (const ms of [0, 100, 700, 800]) hold(true, ms)
+assert.deepEqual(events, [])
+for (const ms of [900, 1000, 1100]) hold(true, ms)
+hold(false, 1200)
+hold(null, 1300)
+hold(true, 1400)
+assert.deepEqual(events, [true])
+hold(false, 1500)
+hold(false, 1600)
+for (const ms of [1700, 1800, 1900, 2000]) hold(true, ms)
+hold(null, 2300)
+assert.deepEqual(events, [true, false, true])
+hold(null, 2400)
+hold(null, 2800)
+assert.deepEqual(events, [true, false, true, false])
+console.log('Verified pinch hold, hysteresis, intentional release, re-pinch and tracking loss.')

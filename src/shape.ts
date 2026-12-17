@@ -41,7 +41,7 @@ function sampleShape(text: string) {
     data[i+band] = 255
     data[i+band+1] = 155 + rand()*100
     data[i+band+2] = 64 + rand()*110
-    data[i+band+3] = 255
+    data[i+band+3] = 0
     data[i] = 128 + (pos % 512 + rand() - .5 - (x1+x0)/2) * scale
     data[i+1] = 128 + ((y1+y0)/2 + rand() - .5 - Math.floor(pos / 512)) * scale
   }
@@ -51,6 +51,19 @@ function sampleShape(text: string) {
 function createTransition() {
   return {
     shapeAmount: { value: 0 },
+    figureMix: { value: 0 },
+    turn: { value: new THREE.Matrix3() },
+    anchor: new THREE.Quaternion(),
+    resting: new THREE.Quaternion(),
+    inverse: new THREE.Quaternion(),
+    swing: new THREE.Quaternion(),
+    angles: new THREE.Euler(),
+    matrix: new THREE.Matrix4(),
+    lastView: '',
+    seconds: 0,
+    skew: 0,
+    fromFigure: 0,
+    toFigure: 0,
     pattern: { value: null as THREE.DataTexture | null },
     progress: { value: 1 },
     key: '',
@@ -60,7 +73,7 @@ function createTransition() {
 }
 export const ShapeContext = createContext(createTransition())
 
-export function useShapeTransition(state: TreeState, notify: (message: string) => void) {
+export function useShapeTransition(state: TreeState, notify: (message: string) => void, reset: number) {
   const shape = useMemo(createTransition, [])
   const text = typeof state === 'object' ? state.shape.trim() : ''
   const figure = typeof state === 'string' && state !== 'FORMED' && state !== 'CHAOS' ? state : null
@@ -87,32 +100,65 @@ export function useShapeTransition(state: TreeState, notify: (message: string) =
     shape.pattern.value = texture
     shape.elapsed = shape.raw > .003 ? 0 : 1
     shape.progress.value = shape.elapsed
+    shape.toFigure = figure ? 1 : 0
+    shape.fromFigure = shape.elapsed ? shape.toFigure : shape.figureMix.value
     shape.key = key
   }, [shape, key, figure, text, notify])
   useLayoutEffect(() => () => shape.pattern.value?.dispose(), [shape])
-  useFrame((_, delta) => {
+  useFrame(({camera, size}, delta) => {
     const dt = Math.min(.065, delta)
     const target = key && key === shape.key ? 1 : 0
     shape.raw = THREE.MathUtils.damp(shape.raw, target, 3.4, dt)
     shape.shapeAmount.value = THREE.MathUtils.smoothstep(shape.raw, .003, .997)
     shape.elapsed = Math.min(1, shape.elapsed + dt / .95)
     shape.progress.value = THREE.MathUtils.smoothstep(shape.elapsed, 0, 1)
-  }, -2)
+    shape.figureMix.value = THREE.MathUtils.lerp(shape.fromFigure, shape.toFigure, shape.progress.value)
+    // Capture the current viewpoint on entry. Orbit gestures then rotate
+    // the entire volume, with a gentle idle sway through the front view.
+    if (figure) {
+      const view = figure + ':' + reset + ':' + size.width + ':' + size.height
+      if (view !== shape.lastView) {
+        shape.resting.copy(camera.quaternion)
+        if (shape.raw < .24) {
+          shape.anchor.copy(shape.resting)
+          shape.seconds = 0
+        }
+        shape.lastView = view
+      }
+    } else shape.lastView = ''
+    if (shape.figureMix.value && shape.shapeAmount.value) {
+      shape.anchor.slerp(shape.resting, 1 - Math.exp(-4.2*dt))
+      shape.seconds += dt
+      const t = shape.seconds
+      shape.skew = THREE.MathUtils.damp(shape.skew, shape.key === 'GIFT' ? 1 : 0, 4, dt)
+      const yaw = (.5-.22*shape.skew)*Math.sin(.43*t+.42)+.17*shape.skew
+      shape.angles.set(.12*Math.sin(.61*t), -yaw, .04*Math.sin(.5*t))
+      shape.swing.setFromEuler(shape.angles)
+      shape.inverse.copy(camera.quaternion).invert().multiply(shape.anchor).multiply(shape.swing)
+      shape.matrix.makeRotationFromQuaternion(shape.inverse)
+      shape.turn.value.setFromMatrix4(shape.matrix).multiplyScalar(1.17)
+    }
+  }, -.5)
   return shape
 }
 
-// Shared by pine needles and point lights so glints stay on the moving surface.
+// All tree ornaments and needles use the same view-space surface and timeline.
 export const samplePattern = `
   uniform highp sampler2D pattern;
-  uniform float progress;
+  uniform float progress, figureMix;
+  uniform mat3 turn;
   vec4 readPattern(int id, int layer) {
     ivec2 cell = ivec2(id%256,id/256 + layer*${rows});
     return mix(texelFetch(pattern,cell+ivec2(0,${rows*2}),0), texelFetch(pattern,cell,0),progress);
   }
   vec3 patternPoint(vec3 packedPoint, float t) {
     vec3 local=(packedPoint*255.-128.)/12.;
-    float a=.095*sin(t*.82);
+    float a=.095*sin(t*.82)*(1.-figureMix);
     local.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*local.xz;
-    return (modelViewMatrix*vec4(0.,1.,0.,1.)).xyz+local;
+    return (modelViewMatrix*vec4(0.,1.,0.,1.)).xyz+mix(local,turn*local,figureMix);
+  }
+  float depthLight(vec3 viewPoint) {
+    float z=viewPoint.z-(modelViewMatrix*vec4(0.,1.,0.,1.)).z;
+    return mix(1.,.38+.62*smoothstep(-5.,1.,z),shapeAmount*figureMix);
   }
 `

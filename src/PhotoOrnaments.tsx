@@ -1,13 +1,14 @@
-import { ShapeContext } from './shape'
+import { samplePattern, ShapeContext } from './shape'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { photoStart } from './figures'
 import { decode, defaults } from './album'
 import type { SceneProps } from './settings'
 
 // Each atlas has a bounded memory footprint. Update the GPU only once after decoding.
 export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: SceneProps) {
-  const { shapeAmount } = useContext(ShapeContext)
+  const { shapeAmount, pattern, progress, figureMix, turn } = useContext(ShapeContext)
   const [atlas, setAtlas] = useState<{texture: THREE.CanvasTexture; side: number; total: number}>()
   const count = dense ? quality.ornaments : Math.min(quality.ornaments, Math.max(photos.length || defaults.length, quality.bloom ? 24 : 16))
   const [page, setPage] = useState(0)
@@ -65,16 +66,17 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
   useFrame(({clock}, delta) => {
     motion.time.value = clock.elapsedTime
     motion.formed.value = THREE.MathUtils.damp(
-      motion.formed.value, sceneState === 'FORMED' ? 1 : 0, 2.65, Math.min(delta, .1))
+      motion.formed.value, sceneState === 'CHAOS' ? 0 : 1, 2.65, Math.min(delta, .1))
   })
   const scale = dense ? 1.1 : (photos.length ? 1.75 : 1.03) * Math.min(1, Math.sqrt(32 / count))
   if (!atlas || !side) return null
   return <instancedMesh args={[undefined, undefined, count]} frustumCulled={false}>
     <planeGeometry args={[1,1.16]}/>
-    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, shapeAmount, imported:{value:photos.length ? atlas.total : 0}, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
+    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, shapeAmount, pattern, progress, figureMix, turn, imported:{value:photos.length ? atlas.total : 0}, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
       vertexShader={`
-        varying vec2 coord; varying float tile;
-        uniform float time, formed, scale, count, shapeAmount, imported;
+        varying vec2 coord; varying float tile, light;
+        uniform float time, formed, scale, count, shapeAmount, imported,total;
+        ${samplePattern}
         mat2 rotation(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
         float random(float i) { return fract(sin(i*45.764)*43758.5453); }
         void main(){
@@ -95,8 +97,8 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
           p.zx=rotation(yaw+formed*diff)*p.zx;
           vec4 mv=modelViewMatrix*vec4(p+mix(scatter,base,formed),1.);
           if(shapeAmount>0.) {
-            // Retain the same texture atlas. Only the first instance of
-            // each imported photo joins the gently moving row below the figure.
+            // A custom text pattern retains its photo row. For the three
+            // presets, the very same hanging cards settle inside the outline.
             float n=min(imported,5.);
             float slot=i-(n-1.)*.5;
             float visible=step(i+.5,imported);
@@ -109,18 +111,27 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
             slot=clamp(slot,-2.5,2.5);
             vec3 card=center+vec3(slot*3.65,-11.45+.17*slot*slot+.085*sin(time+i),0.);
             card.xy+=offset*2.72*visible;
-            mv.xyz=mix(mv.xyz,card,shapeAmount);
+            vec3 pin=patternPoint(readPattern(${photoStart}+gl_InstanceID,0).xyz,time);
+            float size=clamp(6.6/sqrt(count),.34,1.57);
+            float featured=1.-step(total,i+.5);
+            size*=mix(.39,1.,featured);
+            pin.z+=.24+.24*featured;
+            pin.xy+=rotation(.17*sin(i*7.4+.5)+.042*sin(time+i))*position.xy*size;
+            pin.y+=.043*sin(time*.85+i);
+            mv.xyz=mix(mv.xyz,mix(card,pin,figureMix),shapeAmount);
           }
+          light=depthLight(mv.xyz);
           gl_Position=projectionMatrix*mv;
         }`}
       fragmentShader={`
         uniform sampler2D sheet; uniform float cols, total;
-        varying vec2 coord; varying float tile;
+        varying vec2 coord; varying float tile, light;
         void main() {
           float index = mod(floor(tile + .5),total);
           vec2 local = vec2(gl_FrontFacing ? coord.x : 1.-coord.x, 1.-coord.y);
           vec2 cell = vec2(mod(index,cols),floor(index/cols));
           gl_FragColor = texture2D(sheet, (cell + .01 + local * .98) / cols);
+          gl_FragColor.rgb*=light*light;
           #include <colorspace_fragment>
         }`}/>
   </instancedMesh>

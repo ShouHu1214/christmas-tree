@@ -1,16 +1,17 @@
 import { samplePattern, ShapeContext } from './shape'
 import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { garlandStart, garlandSize } from './figures'
 import { randomSeries } from './layout'
 import * as THREE from 'three'
 import type { Quality, TreeState } from './settings'
 
 // A spiral, bulbs and the pool of light below the tree share one draw call.
 export function FairyLights({ state, quality }: { state: TreeState; quality: Quality }) {
-  const { shapeAmount, pattern, progress } = useContext(ShapeContext)
+  const { shapeAmount, pattern, progress, figureMix, turn } = useContext(ShapeContext)
   const uniforms = useMemo(() => ({
-    shapeAmount, pattern, progress, t: { value: 0 }, zoom: { value: 1 }, formed: { value: 0 }, shine: {value:0}
-  }), [shapeAmount, pattern, progress])
+    shapeAmount, pattern, progress, figureMix, turn, t: { value: 0 }, zoom: { value: 1 }, formed: { value: 0 }, shine: {value:0}
+  }), [shapeAmount, pattern, progress, figureMix, turn])
   const { start, target, color, power } = useMemo(() => {
     const rand = randomSeries(2497)
     const bulbs = quality.lights
@@ -40,7 +41,7 @@ export function FairyLights({ state, quality }: { state: TreeState; quality: Qua
     uniforms.t.value = clock.elapsedTime
     uniforms.shine.value = quality.bloom ? 1 : 0
     uniforms.zoom.value = size.height * gl.getPixelRatio() * 1.15
-    uniforms.formed.value = THREE.MathUtils.damp(uniforms.formed.value,state === 'FORMED' ? 1 : 0,3.1,Math.min(.1,delta))
+    uniforms.formed.value = THREE.MathUtils.damp(uniforms.formed.value,state === 'CHAOS' ? 0 : 1,3.1,Math.min(.1,delta))
   })
   return <points renderOrder={2} frustumCulled={false}>
     <bufferGeometry>
@@ -57,23 +58,35 @@ export function FairyLights({ state, quality }: { state: TreeState; quality: Qua
         varying vec3 col; varying float pulse, flare;
         void main(){
           pulse = .82 + .18 * sin(t*(1.4+.033*position.z)+position.x*6.);
-          pulse*=1.-.85*shapeAmount;
+          float textAmount=shapeAmount*(1.-figureMix);
           flare=shine*step(1.28,power)*smoothstep(.82,1.,pulse);
           vec3 p=mix(position,dest,smoothstep(0.,1.,formed));
           vec4 mv=modelViewMatrix*vec4(p,1.);
           col=sqrt(tint)*(power<.7 ? .82 : 1.);
-          float diameter=power*(1.-shapeAmount*.72);
-          if (shapeAmount>0. && gl_VertexID < 180) {
-            vec4 point=readPattern(gl_VertexID,0);
+          float diameter=power;
+          if (shapeAmount>0.) {
+            int i=gl_VertexID;
+            int strand=i-${quality.lights};
+            bool edge=strand>=0 && strand<${quality.bloom ? 1100 : 820};
+            int id=edge ? ${garlandStart}+strand%${garlandSize} : (i*137)%${garlandStart};
+            vec4 point=readPattern(id,0);
             vec3 glow=patternPoint(point.xyz,t);
-            glow.z+=.19;
-            mv.xyz=mix(mv.xyz,glow,shapeAmount);
-            float spark=pow(.5+.5*sin(1.9*t+position.y),5.)*point.w;
-            flare=mix(flare,spark,shapeAmount);
-            pulse=mix(pulse,.18+.74*spark,shapeAmount);
-            diameter=mix(diameter,.72+1.98*spark,shapeAmount);
-            col=mix(col,vec3(1.,.79,.51),shapeAmount);
+            glow.z+=edge ? .18 : .26;
+            if(strand>=${quality.bloom ? 1100 : 820}) {
+              glow+=figureMix*position*(.072+.024*sin(t+position.y));
+            }
+            float spark=pow(.5+.5*sin(1.9*t+position.y),5.);
+            float join=shapeAmount*(i<180 ? 1. : figureMix);
+            mv.xyz=mix(mv.xyz,glow,join);
+            float size=edge ? .6+power*.6 : power*.96;
+            flare=mix(flare,spark*shine,join);
+            pulse=mix(pulse,(edge ? .86 : .53)+.28*spark,join);
+            diameter=mix(diameter,size,join);
+            diameter=mix(diameter,.72+1.98*spark*point.w,textAmount);
+            pulse*=1.-textAmount*(i<180 ? .38 : 1.);
+            col=mix(col,vec3(1.,.79,.51),textAmount);
           }
+          pulse*=depthLight(mv.xyz);
           gl_Position=projectionMatrix*mv;
           gl_PointSize=clamp(diameter*zoom/-mv.z,1.,98.);
         }`}

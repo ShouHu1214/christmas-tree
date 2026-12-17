@@ -1,8 +1,9 @@
-import { ShapeContext } from './shape'
+import { samplePattern, ShapeContext } from './shape'
 import { useContext, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { giftStart } from './figures'
 import { height, radius } from './layout'
 import type { TreeState } from './settings'
 
@@ -52,7 +53,9 @@ function packageGeometry() {
 }
 
 export function LargeGifts({state}: {state: TreeState}) {
-  const { shapeAmount } = useContext(ShapeContext)
+  const { shapeAmount, pattern, progress, figureMix, turn } = useContext(ShapeContext)
+  const uniforms = useMemo(() => ({shapeAmount, pattern, progress, figureMix, turn, time:{value:0}}),
+    [shapeAmount, pattern, progress, figureMix, turn])
   const ref = useRef<THREE.InstancedMesh>(null)
   const geometry = useMemo(packageGeometry, [])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -61,20 +64,22 @@ export function LargeGifts({state}: {state: TreeState}) {
   useFrame(({ clock }, dt) => {
     const mesh = ref.current
     if (!mesh) return
-    const time = clock.elapsedTime
-    formed.current = THREE.MathUtils.damp(formed.current, state === 'FORMED' ? 1 : 0, 3.1, Math.min(.1, dt))
+    const time = uniforms.time.value = clock.elapsedTime
+    formed.current = THREE.MathUtils.damp(formed.current, state === 'CHAOS' ? 0 : 1, 3.1, Math.min(.1, dt))
     const f = THREE.MathUtils.smoothstep(formed.current, 0, 1)
     gifts.forEach((gift,i) => {
       pose.position.lerpVectors(gift.scatter, gift.tree, f)
       pose.rotation.set(.18, gift.angle + .25 + Math.sin(time*.6+i)*(.7-.63*f), .14*Math.cos(time*.8+i*3))
-      pose.scale.setScalar(gift.size * (1 - shapeAmount.value))
+      pose.scale.setScalar(gift.size * (1 - shapeAmount.value * (1 - .66*figureMix.value)))
       pose.updateMatrix()
       mesh.setMatrixAt(i, pose.matrix)
     })
     mesh.instanceMatrix.needsUpdate = true
   })
   return <instancedMesh ref={ref} args={[geometry, undefined, gifts.length]} frustumCulled={false}>
-    <shaderMaterial vertexShader={`
+    <shaderMaterial uniforms={uniforms} vertexShader={`
+      uniform float shapeAmount,time;
+      ${samplePattern}
       attribute float ribbon;
       attribute vec3 paper;
       varying vec3 tint;
@@ -85,7 +90,14 @@ export function LargeGifts({state}: {state: TreeState}) {
         vec3 lid = paper * (position.y > .269 ? 1.18 : 1.);
         tint = mix(lid,vec3(1.,.63,.12),ribbon)*(.53+.72*key);
         tint += vec3(1.,.87,.48)*shine*mix(.09,.65,ribbon);
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+        vec4 center=modelViewMatrix*instanceMatrix[3];
+        if(shapeAmount>0.) {
+          vec3 target=patternPoint(readPattern(${giftStart}+gl_InstanceID,0).xyz,time);
+          center.xyz=mix(center.xyz,target,shapeAmount);
+        }
+        center.xyz+=mat3(modelViewMatrix)*mat3(instanceMatrix)*position;
+        tint*=depthLight(center.xyz);
+        gl_Position=projectionMatrix*center;
       }`}
       fragmentShader={`
         varying vec3 tint;
