@@ -265,7 +265,7 @@ export default function GrandTreeApp() {
             }}>{k === 'auto' ? '自动' : levels[k].name}</button>)}
           </div>
           <p className="note">当前{quality.name} · {quality.foliage.toLocaleString()} 根松针 · {quality.bloom ? '柔光与星芒' : '轻量柔光'}</p>
-          <label className="density"><input type="checkbox" checked={dense} onChange={e => setDense(e.target.checked)}/>密集挂饰（最多 12 颗星星）</label>
+          <label className="density"><input type="checkbox" checked={dense} onChange={e => setDense(e.target.checked)}/>密集挂饰（最多 16 颗星星）</label>
           <button className="toGestures" onClick={() => openPanel('gestures')}>
             <Icon name="hand"/>手势设置<Icon name="down" size={16}/>
           </button>

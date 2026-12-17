@@ -20,6 +20,7 @@ const hangingSpots = [
   [.43,-.04], [.71,.88], [.235,-.92], [.055,.90], [.91,-.28],
   [.33,2.16], [.83,-2.14], [.58,2.96], [.56,-1.48],
   [.48,1.40], [.12,-2.52], [.89,1.98],
+  [.35,1.10], [.68,-2.85], [.82,-1.03], [.19,2.95],
 ]
 
 export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: SceneProps) {
@@ -89,7 +90,7 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
   // Cards are opaque. A second, transparent batch draws just the unoccupied
   // slots, so the halos never write rectangular holes into the depth buffer.
   const imported = atlas?.photos === photos ? Math.min(capacity, atlas.total) : 0
-  const count = Math.max(imported, dense ? hangingSpots.length : 9)
+  const count = Math.max(imported, dense ? hangingSpots.length : 12)
   const layoutKey = [imported, count, dense].join('-')
   const uniforms = {
     ...motion, shapeAmount, pattern, progress, figureMix, turn,
@@ -155,7 +156,7 @@ const ornamentVertex = `
     float sparkle=.5+.5*sin(phase+time*(1.6+.8*random(i+5.)));
     vec4 mv=modelViewMatrix*vec4(mix(scatter,base,formed),1.);
     if(starLayer>.5) {
-      float width=mix(3.4,scale*1.5,formed)*(.79+.23*random(i+13.)+.13*sparkle);
+      float width=mix(3.4,1.54+.6*scale,formed)*(.79+.23*random(i+13.)+.13*sparkle);
       mv.xy+=rotation(.18*sin(phase+time*.7))*position.xy*width;
     } else {
       vec3 p=position*mix(2.35,scale,formed);
@@ -180,8 +181,10 @@ const ornamentVertex = `
       vec3 card=center+vec3(slot*3.65,-11.45+.17*slot*slot+.085*sin(time+i),0.);
       card.xy+=offset*2.72*visible;
       vec3 pin=patternPoint(readPattern(${photoStart}+int(i),0).xyz,time);
-      float size=clamp(6.6/sqrt(count),.34,1.57)*mix(1.,1.02+.2*sparkle,starLayer);
-      pin.z+=.48-.24*starLayer;
+      float size=clamp(6.6/sqrt(count),.34,1.57)*mix(1.,1.16+.19*sparkle,starLayer);
+      // A small forward bias clears the tips of the needles while stars
+      // on the far side are still occluded by the body of the figure.
+      pin.z+=.48+.42*starLayer;
       pin.xy+=rotation(.17*sin(i*7.4+.5)+.042*sin(time+i))*position.xy*size;
       pin.y+=.043*sin(time*.85+i);
       mv.xyz=mix(mv.xyz,mix(card,pin,figureMix),shapeAmount);

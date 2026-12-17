@@ -133,17 +133,60 @@ function outline(name: Figure) {
   })
 }
 
-const anchors: Record<Figure, { photos: Point[]; gifts: Point[] }> = {
+// Project a point onto one of the two sloping faces of a star arm.
+// The same surface is used for all five arms, on both sides.
+function starPin(arm: number, along: number, across: number, side = 1): Point {
+  const a = arm * Math.PI * .4
+  const valleyAngle = Math.PI / 5
+  const valleyWeight = Math.abs(across) / (4.2 * Math.sin(valleyAngle))
+  const tipWeight = (along - valleyWeight * 4.2 * Math.cos(valleyAngle)) / 9.35
+  return [
+    along*Math.sin(a) + across*Math.cos(a),
+    along*Math.cos(a) - across*Math.sin(a) - .55,
+    side*(1.08 + 4*(1 - tipWeight - valleyWeight)),
+  ]
+}
+
+function heartPin(x: number, y: number, side = 1): Point {
+  const u = x / 8.4, c2 = 1 - Math.abs(u)**(2/3)
+  const center = .52*(4-2*c2-8*c2*c2)+1.65
+  const half = .52*Math.sqrt(c2)*(19-8*c2)
+  const v = (y-center)/half
+  const z = Math.sqrt(Math.max(0,(1-u*u)*(1-v*v)))*(4.74-1.31*Math.exp(-14*u*u))
+  return [x,y,side*(z+.66)]
+}
+
+// The first twelve pins are shared by both layouts. The last four fill
+// gaps on opposite faces. A photo takes over its star's exact position.
+const anchors: Record<Figure, { pins: Point[] & { length: 16 }; gifts: Point[] }> = {
   STAR: {
-    photos: [[0,.45,4.69],[-3.7,.62,3.18],[3.7,.62,3.18],[-2.6,-3.8,2.8],[2.6,-3.8,2.8],[0,4.6,2.7]],
+    pins: [
+      [0,.45,4.7], starPin(4,3.6,.82), starPin(1,4.66,-.82),
+      starPin(3,4.3,.68,-1), starPin(1,2.59,1.05), starPin(4,5.32,-.56,-1),
+      starPin(0,5.32,-.65,-1), starPin(2,4.23,.82), starPin(3,4.14,-.86),
+      starPin(2,4.63,-.76,-1), [.32,-2.85,3.04], starPin(0,5.53,.46),
+      starPin(4,2.63,-1.02), starPin(1,3.5,.74,-1), [-1.83,1.32,-3.48], starPin(0,2.82,1.06),
+    ],
     gifts: [[-1.1,2.8,3.2],[5.4,1.2,-2.18],[-4,-5.6,1.82],[1.25,2.52,-3.5],[-5.5,1.25,2.28],[0,-2.4,-3.3],[4,-5.6,1.89]],
   },
   HEART: {
-    photos: [[0,.85,4.21],[-4.1,3.65,4.44],[4.1,3.65,4.44],[-4.6,-.18,4.25],[4.6,-.18,4.25],[0,-4.22,3.4],[0,2.35,4.41]],
+    pins: [
+      heartPin(0,1.07), heartPin(-4.55,3.85), heartPin(4.11,3.1),
+      heartPin(-4.57,4.82,-1), heartPin(-.08,-4.25), heartPin(4.38,2.4,-1),
+      heartPin(2.95,5.82), heartPin(-3.27,6.28), heartPin(-4.4,1.15),
+      heartPin(-5.57,1.63,-1), heartPin(6.11,4.53), heartPin(.2,-3.83,-1),
+      heartPin(-.32,-2.42), heartPin(4.85,5.9,-1), heartPin(-.9,4.22,-1), heartPin(4.24,-.88),
+    ],
     gifts: [[-1.84,4.4,4.03],[6.72,2.13,-3.12],[-2.48,-2.72,3.37],[1.84,4.4,-4.04],[-6.72,2.13,3.05],[2.5,-2.68,3.4],[-2.22,1.45,-4.86]],
   },
   GIFT: {
-    photos: [parcel(-3.42,-2.05,5),parcel(3.34,-2,5),parcel(3.42,-5.14,5),parcel(-3.4,-5.16,5),parcel(6.63,-2.27,-.45)],
+    pins: [
+      parcel(-3.42,-1.32,4.9), parcel(3.53,-1.97,4.9), parcel(3.78,-4.98,4.9),
+      parcel(-3.6,-1.14,-4.85), parcel(-2.86,-5.21,4.9), parcel(-6.57,-3.38,2.1),
+      parcel(6.33,-1.13,-.42), parcel(3.3,-4.84,-4.86), parcel(6.35,-4.53,-1.35),
+      parcel(-6.62,-5.21,-2.5), parcel(3.3,2.07,5.03), parcel(-4.06,3.49,.95),
+      parcel(6.4,-2.52,2.56), parcel(-3.69,-5.38,-4.85), parcel(3.86,3.5,2.32), parcel(3,-1.09,-4.85),
+    ],
     gifts: [parcel(-4.16,2,5),parcel(6.46,-4.94,2.28),parcel(-1.8,-3.67,-4.86),parcel(3.12,2,-5),parcel(1.81,-3.67,4.92),parcel(-6.49,.3,-2.35),parcel(-5.13,-3.52,4.83)],
   },
 }
@@ -165,9 +208,9 @@ function placeOrnaments(name: Figure, data: Uint8Array) {
       border.fill(1, j*256+column-8, j*256+column+9)
     }
   }
-  const { photos, gifts } = anchors[name]
-  const slots = [...photos]
-  const occupied = [...photos, ...gifts]
+  const { pins, gifts } = anchors[name]
+  const slots: Point[] = [...pins]
+  const occupied = [...pins, ...gifts]
   const rand = randomSeries(1001)
   // Pick well-separated surface samples for larger albums, once per preset.
   while (slots.length < giftStart - photoStart) {
