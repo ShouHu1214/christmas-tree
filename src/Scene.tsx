@@ -6,6 +6,7 @@ import type { SceneProps } from './settings'
 import { Snow } from './Snow'
 import { TopStar } from './Star'
 import { Foliage } from './Foliage'
+import { LargeGifts } from './LargeGifts'
 import { Decorations } from './Decorations'
 import { FairyLights } from './FairyLights'
 import { PhotoOrnaments } from './PhotoOrnaments'
@@ -108,6 +109,7 @@ export default function Scene(props: SceneProps) {
     <Foliage state={sceneState} quality={quality} />
     <PhotoOrnaments {...props} />
     <Decorations quality={quality} state={sceneState} />
+    <LargeGifts state={sceneState} />
     <FairyLights quality={quality} state={sceneState} />
     <TopStar state={sceneState} />
     <Snow count={quality.lights * 10} />
