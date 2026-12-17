@@ -74,7 +74,7 @@ input[type=text],input:not([type]) { display:block; width:100%; margin-top:8px; 
 @media(max-width:700px) and (orientation:portrait){ .preview { top:calc(155px + env(safe-area-inset-top)); width:138px } .preview.folded {top:calc(155px + env(safe-area-inset-top))} }
 .preview.folded video { position:absolute; opacity:.01; width:100%; z-index:-1 }
 .preview.folded canvas { display:none }
-.preview button { font-size:12px; width:100%; gap:3px; padding:3px 5px; border:none; border-radius:0 }
+.preview button { text-wrap:balance; font-size:12px; width:100%; gap:3px; padding:3px 5px; border:none; border-radius:0 }
 @media (max-height:540px) { .preview,.preview.folded { left:calc(env(safe-area-inset-left) + 12px); top:auto; bottom:calc(env(safe-area-inset-bottom) + 10px); width:145px } }
 
 .density { margin:8px 0; display:flex; min-height:44px; align-items:center; gap:6px; cursor:pointer }
@@ -93,3 +93,43 @@ input[type=text],input:not([type]) { display:block; width:100%; margin-top:8px; 
 @media(min-width:851px) and (min-height:541px) { .greeting { top:clamp(16px,3.2vh,48px) } }
 
 .sheet output { float:right; color:#bad9c9; font-size:13px; font-variant-numeric:tabular-nums }
+
+.toGestures,.gestureFoot,.binding { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.toGestures { width:100%; padding:0 13px; min-height:48px; color:var(--gold); border-radius:13px; border:1px solid var(--line) }
+.toGestures svg:last-child { margin-left:auto; transform:rotate(-90deg) }
+.back svg { transform:rotate(90deg) }
+.gestureNote,.gestureFoot,.binding small { color:#bad1c6; font-size:13px; line-height:1.55 }
+.gestureNote { margin:0 0 15px }
+.bindings { padding:0 14px; background:#041f1c; border:1px solid var(--line); border-radius:16px }
+.binding { margin:0; min-height:67px; padding:9px 0; color:#fff4d8; font-size:15px }
+.gestureRow + .gestureRow { border-top:1px solid #ffdf9d21 }
+.binding small { display:block; font-size:12px; margin-top:3px; font-weight:400 }
+.selection { position:relative; color:var(--gold) }
+.selection svg { position:absolute; top:14px; right:10px; pointer-events:none }
+.selection select { font:inherit; font-size:16px; color:var(--gold); min-height:44px; padding:0 32px 0 13px; appearance:none; border:1px solid var(--line); background:#10362c; border-radius:12px }
+.selection select.unbound { color:#acc4b9; background:#082925; border-color:#b8ddcc25 }
+.selection select:focus-visible { outline:2px solid var(--gold); outline-offset:2px }
+.gestureFoot { margin-top:12px }
+.gestureFoot button { padding:0; color:var(--gold); gap:5px; font-size:13px }
+@media(max-width:360px) {
+  .sheet { padding-left:16px; padding-right:16px }
+  .bindings { padding:0 10px }
+}
+.patternInput { display:flex; gap:8px; padding-bottom:12px }
+.patternInput input:not([type]) { margin:0; min-width:0 }
+.patternInput button { color:var(--gold); border:1px solid var(--line); border-radius:12px; flex:none }
+.patternInput button:disabled { cursor:default }
+.addPose,.poseEditor { width:100%; margin-top:12px; border:1px dashed var(--line); border-radius:14px; color:var(--gold) }
+.poseEditor { padding:12px; line-height:1.6; font-size:13px; color:#d1e0d7 }
+.fingerOptions,.editButtons { display:flex; gap:4px; margin:12px 0 }
+.fingerOptions button { flex:1; padding:0; min-width:0; color:var(--gold); border:1px solid var(--line); border-radius:10px; font-size:13px }
+.fingerOptions button[aria-pressed=true] { background:var(--gold); color:#062322 }
+.editButtons { justify-content:flex-end; margin-bottom:0 }
+.editButtons button:disabled { cursor:default }
+.deletePose { padding:0; color:var(--gold); margin:0 -8px 0 -6px }
+.binding .selection { margin-left:auto }
+@media (orientation:portrait) {
+  .showingPattern .preview,.showingPattern .preview.folded { top:calc(env(safe-area-inset-top) + 66px) }
+  .showingPattern .preview:not(.folded) { width:clamp(98px,15.4vh,138px) }
+}
+.fingerOptions button { transition:transform .2s }

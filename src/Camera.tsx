@@ -1,24 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Detector } from './handModel'
 import { makeDetector } from './detector'
 import { trackHands } from './handFrames'
 import { Icon } from './Icon'
-import type { Motion, TreeState } from './settings'
+import type { Motion } from './settings'
+import type { Action, Bindings } from './gestureActions'
 
 interface Props {
   active: boolean
   motion: Motion
-  onGesture: (state: TreeState) => void
+  actions: Bindings
+  onGesture: (action: Action) => void
   notify: (message: string) => void
 }
 
 const source = new URL(import.meta.env.BASE_URL + 'vision/', document.baseURI).href
 const stop = (stream?: MediaStream) => stream?.getTracks().forEach(track => track.stop())
 
-export function Camera({ active, motion, onGesture, notify }: Props) {
+export function Camera({ active, motion, actions, onGesture, notify }: Props) {
   const [enabled, setEnabled] = useState(false)
   const [folded, setFolded] = useState(false)
   const [status, setStatus] = useState('')
+  // Editing a binding should neither reacquire the camera nor reload the model.
+  const bindings = useRef(actions)
+  useLayoutEffect(() => { bindings.current = actions }, [actions])
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const pending = useRef<Promise<MediaStream> | null>(null)
@@ -100,7 +105,7 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
         model = instance
         clearTimeout(timer)
         stopTracking = trackHands({
-          player, overlay, vision: tasks, model, motion, onGesture, status: setStatus, fail
+          player, overlay, vision: tasks, model, motion, bindings, onGesture, status: setStatus, fail
         })
       } catch { fail('手势资源未加载，请联网后重试') }
     }

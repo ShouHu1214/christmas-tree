@@ -7,7 +7,7 @@ export const levels = {
 }
 export type Level = keyof typeof levels
 export type Quality = typeof levels[Level]
-export type TreeState = 'FORMED' | 'CHAOS'
+export type TreeState = 'FORMED' | 'CHAOS' | { shape: string }
 export type Photo = { id: string; blob: Blob }
 export type Motion = MutableRefObject<{ x: number; y: number }>
 export interface SceneProps {

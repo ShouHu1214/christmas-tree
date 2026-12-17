@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { ShapeContext } from './shape'
+import { useContext, useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -51,6 +52,7 @@ function packageGeometry() {
 }
 
 export function LargeGifts({state}: {state: TreeState}) {
+  const { shapeAmount } = useContext(ShapeContext)
   const ref = useRef<THREE.InstancedMesh>(null)
   const geometry = useMemo(packageGeometry, [])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -65,7 +67,7 @@ export function LargeGifts({state}: {state: TreeState}) {
     gifts.forEach((gift,i) => {
       pose.position.lerpVectors(gift.scatter, gift.tree, f)
       pose.rotation.set(.18, gift.angle + .25 + Math.sin(time*.6+i)*(.7-.63*f), .14*Math.cos(time*.8+i*3))
-      pose.scale.setScalar(gift.size)
+      pose.scale.setScalar(gift.size * (1 - shapeAmount.value))
       pose.updateMatrix()
       mesh.setMatrixAt(i, pose.matrix)
     })

@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node scripts/check.mjs",
+    "test": "node scripts/check.mjs && node --experimental-strip-types scripts/gestures.mjs",
     "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {

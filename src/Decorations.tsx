@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { ShapeContext } from './shape'
+import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { randomSeries, TAU, height, radius } from './layout'
@@ -30,8 +31,9 @@ function decorationData(count: number) {
 // One vertex per bauble, parcel or striped sweet. Shade the curved surface in
 // view space to keep specular highlights smooth at any zoom.
 export function Decorations({state,quality}:{state: TreeState; quality: Quality}) {
+  const { shapeAmount } = useContext(ShapeContext)
   const {start,target,colors,info} = useMemo(()=>decorationData(quality.elements),[quality.elements])
-  const uniforms=useMemo(()=>({ formed:{value:0}, zoom:{value:1}, time:{value:0} }),[])
+  const uniforms=useMemo(()=>({ shapeAmount, formed:{value:0}, zoom:{value:1}, time:{value:0} }),[shapeAmount])
   useFrame(({clock,gl,size},dt)=>{
     uniforms.formed.value=THREE.MathUtils.damp(uniforms.formed.value,state==='FORMED'?1:0,3.1,Math.min(.1,dt))
     uniforms.zoom.value=size.height*gl.getPixelRatio()*1.207
@@ -45,7 +47,7 @@ export function Decorations({state,quality}:{state: TreeState; quality: Quality}
       <bufferAttribute attach="attributes-details" args={[info,3]}/>
     </bufferGeometry>
     <shaderMaterial uniforms={uniforms} vertexShader={`
-      uniform float formed,zoom,time;
+      uniform float formed,zoom,time,shapeAmount;
       attribute vec3 goal,dye,details;
       varying vec3 tint,shape;
       void main(){
@@ -53,7 +55,8 @@ export function Decorations({state,quality}:{state: TreeState; quality: Quality}
         vec4 mv=modelViewMatrix*vec4(mix(position,goal,f),1.);
         gl_Position=projectionMatrix*mv;
         float giftScale = details.y == 1.0 ? 1.25 : 1.0;
-        gl_PointSize=clamp(details.x*giftScale*zoom/-mv.z,2.,160.);
+        gl_PointSize=clamp(details.x*giftScale*zoom/-mv.z,2.,160.)*(1.-shapeAmount);
+        if(shapeAmount>=.99) gl_Position=vec4(2.,2.,2.,1.);
         tint=dye;
         float angle=details.z+sin(time*(.28+details.x)+details.z)*mix(1.85,.12,f);
         shape=vec3(cos(angle),sin(angle),details.y);

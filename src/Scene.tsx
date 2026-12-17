@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { SceneProps } from './settings'
+import { ShapeContext, useShapeTransition } from './shape'
 import { Snow } from './Snow'
 import { TopStar } from './Star'
 import { Foliage } from './Foliage'
@@ -84,7 +85,7 @@ function View({ reset, motion, sceneState, onReady, quality, active, adjust, met
 }
 
 export default function Scene(props: SceneProps) {
-  const { quality, sceneState, active, automatic, onSlow } = props
+  const { quality, active, automatic, onSlow } = props
   const [cut, setCut] = useState(0)
   const maxDpr = Math.min(window.devicePixelRatio || 1, quality.dpr)
   const minDpr = Math.min(maxDpr,quality.bloom ? 1.35 : 1)
@@ -106,6 +107,14 @@ export default function Scene(props: SceneProps) {
   return <Canvas camera={{ position: [0, 5, 55], fov: 45 }} frameloop={active ? 'always' : 'never'}
     dpr={ratio} gl={{ alpha: true, antialias: false, toneMapping: THREE.ReinhardToneMapping }}>
     <View {...props} adjust={adjust} />
+    <Tree {...props}/>
+  </Canvas>
+}
+
+function Tree(props: SceneProps) {
+  const { sceneState, quality } = props
+  const shape = useShapeTransition(sceneState, props.notify)
+  return <ShapeContext.Provider value={shape}>
     <Foliage state={sceneState} quality={quality} />
     <PhotoOrnaments {...props} />
     <Decorations quality={quality} state={sceneState} />
@@ -113,5 +122,5 @@ export default function Scene(props: SceneProps) {
     <FairyLights quality={quality} state={sceneState} />
     <TopStar state={sceneState} />
     <Snow count={quality.lights * 10} />
-  </Canvas>
+  </ShapeContext.Provider>
 }

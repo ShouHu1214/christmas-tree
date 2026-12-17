@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { ShapeContext } from './shape'
+import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { randomSeries } from './layout'
 import * as THREE from 'three'
@@ -6,9 +7,10 @@ import type { Quality, TreeState } from './settings'
 
 // A spiral, bulbs and the pool of light below the tree share one draw call.
 export function FairyLights({ state, quality }: { state: TreeState; quality: Quality }) {
+  const { shapeAmount } = useContext(ShapeContext)
   const uniforms = useMemo(() => ({
-    t: { value: 0 }, zoom: { value: 1 }, formed: { value: 0 }, shine: {value:0}
-  }), [])
+    shapeAmount, t: { value: 0 }, zoom: { value: 1 }, formed: { value: 0 }, shine: {value:0}
+  }), [shapeAmount])
   const { start, target, color, power } = useMemo(() => {
     const rand = randomSeries(2497)
     const bulbs = quality.lights
@@ -49,16 +51,17 @@ export function FairyLights({ state, quality }: { state: TreeState; quality: Qua
     </bufferGeometry>
     <shaderMaterial uniforms={uniforms} transparent depthWrite={false} blending={THREE.AdditiveBlending}
       vertexShader={`
-        uniform float formed,zoom,t,shine;
+        uniform float formed,zoom,t,shine,shapeAmount;
         attribute vec3 dest,tint; attribute float power;
         varying vec3 col; varying float pulse, flare;
         void main(){
           pulse = .82 + .18 * sin(t*(1.4+.033*position.z)+position.x*6.);
+          pulse*=1.-.85*shapeAmount;
           flare=shine*step(1.28,power)*smoothstep(.82,1.,pulse);
           vec3 p=mix(position,dest,smoothstep(0.,1.,formed));
           vec4 mv=modelViewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*mv;
-          gl_PointSize=clamp(power * zoom / -mv.z, 2., 98.);
+          gl_PointSize=clamp(power * zoom / -mv.z, 2., 98.)*(1.-shapeAmount*.72);
           col=sqrt(tint)*(power<.7 ? .82 : 1.);
         }`}
       fragmentShader={`

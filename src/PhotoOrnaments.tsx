@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { ShapeContext } from './shape'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { decode } from './album'
@@ -9,6 +10,7 @@ const defaults = __DEFAULT_PHOTOS__.map(file => import.meta.env.BASE_URL + 'phot
 
 // Each atlas has a bounded memory footprint. Update the GPU only once after decoding.
 export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: SceneProps) {
+  const { shapeAmount } = useContext(ShapeContext)
   const [atlas, setAtlas] = useState<{texture: THREE.CanvasTexture; side: number; total: number}>()
   const count = dense ? quality.ornaments : Math.min(quality.ornaments, Math.max(photos.length || defaults.length, quality.bloom ? 24 : 16))
   const [page, setPage] = useState(0)
@@ -72,10 +74,10 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
   if (!atlas || !side) return null
   return <instancedMesh args={[undefined, undefined, count]} frustumCulled={false}>
     <planeGeometry args={[1,1.16]}/>
-    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
+    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, shapeAmount, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
       vertexShader={`
         varying vec2 coord; varying float tile;
-        uniform float time, formed, scale, count;
+        uniform float time, formed, scale, count, shapeAmount;
         mat2 rotation(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
         float random(float i) { return fract(sin(i*45.764)*43758.5453); }
         void main(){
@@ -88,7 +90,7 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
           vec3 base=vec3(sin(a)*r,y,cos(a)*r);
           vec3 scatter=vec3(random(i+1.),random(i+32.),random(i+61.));
           scatter=(scatter-.5)*vec3(32.,26.,30.);
-          vec3 p=position*mix(2.35,scale,formed);
+          vec3 p=position*mix(2.35,scale,formed)*(1.-shapeAmount);
           p.xy=rotation(sin(i*19.)*.24+.045*sin(time+i))*p.xy;
           p.yz=rotation(-.095)*p.yz;
           float yaw=sin(i+time*.45);

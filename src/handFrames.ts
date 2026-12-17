@@ -1,6 +1,7 @@
 import type { Detector } from './handModel'
-import type { Motion, TreeState } from './settings'
-import { handPose, poseTracker } from './hand'
+import type { Motion } from './settings'
+import { fingerMask, gestures, handPose, poseTracker } from './hand'
+import { actionLabel, assigned, type Bindings, type Action } from './gestureActions'
 
 type Vision = typeof import('@mediapipe/tasks-vision')
 interface Loop {
@@ -9,12 +10,13 @@ interface Loop {
   vision: Vision
   model: Detector
   motion: Motion
-  onGesture: (state: TreeState) => void
+  bindings: { current: Bindings }
+  onGesture: (action: Action) => void
   status: (text: string) => void
   fail: (reason: string) => void
 }
 
-export function trackHands({ player, overlay, vision, model, motion, onGesture, status, fail }: Loop) {
+export function trackHands({ player, overlay, vision, model, motion, bindings, onGesture, status, fail }: Loop) {
   // Read a modest CPU-backed image. Some Android camera textures show up on
   // screen but are black when imported directly into a second WebGL context.
   const buffer = document.createElement('canvas')
@@ -77,9 +79,15 @@ export function trackHands({ player, overlay, vision, model, motion, onGesture, 
     missed = 0
     const points = hand.map(p => ({ ...p, x: (p.x - .5) / zoom + .5, y: (p.y - .5) / zoom + .5 }))
     const pose = handPose(points, result.gestures[0]?.[0], w / h)
-    const action = confirm(pose)
-    if (action) onGesture(action)
-    status(pose === 'CHAOS' ? '已张掌 · 散开' : pose === 'FORMED' ? '已握拳 · 聚合' : '已检测到手 · 请张掌')
+    const { custom } = bindings.current
+    const mask = custom.length ? fingerMask(points, w / h) : null
+    const index = mask === null ? -1 : custom.findIndex(c => c.mask === mask && assigned(c.action))
+    const binding = custom[index]
+    const action = binding ? binding.action : pose ? bindings.current[pose] : 'NONE'
+    const name = binding ? '自定' + (index + 1) : pose ? gestures[pose] : ''
+    if (confirm(assigned(action) ? (binding ? 'mask-' + mask : pose) : null)) onGesture(action)
+    const prefix = name === '张掌' || name === '握拳' ? '已' : ''
+    status(name ? prefix + name + ' · ' + actionLabel(action) : '已检测到手')
     const axis = (n: number) => Math.abs(n) < .1 ? 0 : n
     motion.current = { x: axis(.5 - points[9].x) * 4, y: axis(points[9].y - .5) * 2 }
     if (ctx && draw && overlay.clientWidth) {
