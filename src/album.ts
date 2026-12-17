@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { Photo } from './settings'
 
+declare const __DEFAULT_PHOTOS__: string[]
+export const defaults = __DEFAULT_PHOTOS__.map(file => import.meta.env.BASE_URL + 'photos/' + file)
+
 function openAlbum() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('noel-photos', 1)

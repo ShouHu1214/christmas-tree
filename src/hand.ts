@@ -6,16 +6,34 @@ export const gestures = {
   Thumb_Up: '拇指向上',
   Thumb_Down: '拇指向下',
   ILoveYou: '我爱你',
+  Pinch: '双指捏合',
 } as const
 export type Gesture = keyof typeof gestures
 
 interface Point { x: number; y: number }
 interface Label { categoryName: string; score: number }
 
-// Estimate the four long fingers independently of hand tilt and camera mirroring.
-// Exclude the thumb: it may cross the palm or rest beside a closed fist.
+// Checking the thumb and index first distinguishes a pinch from the three
+// extended fingers that the open-palm fallback also accepts.
+function isPinch(points: Point[], aspect: number) {
+  const distance = distances(points, aspect)
+  const palm = distance(0, 9)
+  if (palm < .025 || distance(4, 8) > palm * .33 || distance(4, 9) < palm * .4) return false
+  let straight = 0
+  for (const tip of [12, 16, 20]) {
+    if (distance(0, tip) - distance(0, tip - 2) > palm * .14) straight++
+  }
+  return straight >= 2
+}
+
+function distances(points: Point[], aspect: number) {
+  return (a: number, b: number) =>
+    Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y)
+}
+
 export function handPose(points: Point[], label: Label | undefined, aspect: number): Gesture | null {
   if (points.length < 21) return null
+  if (isPinch(points, aspect)) return 'Pinch'
   if (label && label.score >= .42) {
     if (Object.hasOwn(gestures, label.categoryName)) return label.categoryName as Gesture
     if (label.categoryName !== 'None') return null
@@ -28,9 +46,7 @@ export function handPose(points: Point[], label: Label | undefined, aspect: numb
 
 function measureFingers(points: Point[], aspect: number) {
   if (points.length < 21) return null
-  function distance(a: number, b: number) {
-    return Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y)
-  }
+  const distance = distances(points, aspect)
   const palm = distance(0, 9)
   if (palm < .025) return null
   let extended = 0, curled = 0, mask = 0

@@ -2,11 +2,8 @@ import { ShapeContext } from './shape'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { decode } from './album'
+import { decode, defaults } from './album'
 import type { SceneProps } from './settings'
-
-declare const __DEFAULT_PHOTOS__: string[]
-const defaults = __DEFAULT_PHOTOS__.map(file => import.meta.env.BASE_URL + 'photos/' + file)
 
 // Each atlas has a bounded memory footprint. Update the GPU only once after decoding.
 export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: SceneProps) {

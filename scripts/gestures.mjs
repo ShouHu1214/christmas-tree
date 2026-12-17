@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { wallTracker } from '../src/wallGestures.ts'
 import { fingerMask, gestures, handPose, poseTracker } from '../src/hand.ts'
 import { actionLabel, assigned, defaultActions, readBindings } from '../src/gestureActions.ts'
 
@@ -46,3 +47,34 @@ assert.equal(saved.Pointing_Up, 'RESET')
 assert.deepEqual(saved.custom, [{ mask: 2, action: { shape: '☀' } }])
 assert.deepEqual(readBindings(JSON.stringify(saved)), saved)
 console.log('Verified hand geometry, pose stability, default and custom gesture settings.')
+
+const pinch = points(31)
+pinch[4] = { x: .14, y: .39 }
+pinch[8] = { x: .16, y: .36 }
+const palmLabel = { categoryName: 'Open_Palm', score: .95 }
+assert.equal(handPose(pinch, palmLabel, 1), 'Pinch')
+assert.equal(handPose(pinch.map(p => ({ x: 1-p.x, y: p.y })), undefined, 1), 'Pinch')
+assert.equal(handPose(pinch.map(p => ({ x: p.x*.75, y: p.y })), undefined, 4/3), 'Pinch')
+const fist = points(0)
+fist[4] = fist[8]
+assert.equal(handPose(fist, undefined, 1), 'Closed_Fist')
+assert.equal(readBindings('{"Closed_Fist":"CHAOS"}').Pinch, 'WALL')
+assert.equal(readBindings('{"Pinch":"NONE"}').Pinch, 'NONE')
+
+const wall = wallTracker()
+const move = (time, x = 0, y = 0, pose = 'Open_Palm') =>
+  wall.update(points(31).map(p => ({ x: p.x+x, y: p.y+y })), pose, .75, time)
+assert.deepEqual([move(10),move(110,.08),move(210,.2)], [null,null,'NEXT'])
+assert.deepEqual([move(310,.11),move(410),move(510,-.11)], [null,null,null])
+assert.deepEqual([move(1000,.2),move(1100,.1),move(1200)], [null,null,'PREVIOUS'])
+assert.deepEqual([move(2000),move(2100,.1,.1),move(2200,.2,.22)], [null,null,null])
+wall.clear()
+assert.deepEqual([move(3000),move(3100),move(3200,.3)], [null,null,null])
+wall.clear()
+assert.equal(move(4000,0,0,'Closed_Fist'), null)
+assert.equal(move(4100,0,0,'Closed_Fist'), null)
+assert.equal(move(4200,0,0,'Pinch'), null)
+assert.equal(move(4300,0,0,'Closed_Fist'), null)
+assert.equal(move(4400,0,0,'Closed_Fist'), null)
+assert.equal(move(4500,0,0,'Closed_Fist'), 'CLOSE')
+console.log('Verified photo wall pinch, mirrored swipes, cooldown, jitter and intentional fist exit.')

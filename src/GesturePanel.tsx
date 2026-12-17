@@ -11,6 +11,7 @@ const hints: Record<Gesture, string> = {
   Thumb_Up: '握拳，拇指朝上',
   Thumb_Down: '握拳，拇指朝下',
   ILoveYou: '伸出拇指、食指和小指',
+  Pinch: '拇指捏食指，其余三指伸展',
 }
 
 interface Props {
@@ -64,7 +65,7 @@ export function GesturePanel({ actions, onChange, onPreview }: Props) {
     </div>
   }
   return <>
-    <p className="gestureNote">选择手势功能，或选“自定形态”让粒子组成你输入的文字或符号。移动手掌仍可调整视角。</p>
+    <p className="gestureNote">选择手势功能，或选“自定形态”让粒子组成你输入的文字或符号。照片墙内左右挥手翻页，握拳回到树形，其他手势暂停。</p>
     <div className="bindings">
       {(Object.keys(gestures) as Gesture[]).map(key => row(gestures[key], hints[key], actions[key],
         next => onChange({ ...actions, [key]: next })))}

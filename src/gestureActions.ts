@@ -7,9 +7,10 @@ export const actionNames = {
   CHAOS: '散开',
   SHAPE: '自定形态',
   RESET: '复位视角',
+  WALL: '照片墙',
 } as const
 
-export type Action = TreeState | 'NONE' | 'RESET'
+export type Action = TreeState | 'NONE' | 'RESET' | 'WALL'
 export type Bindings = Record<Gesture, Action> & {
   custom: { mask: number; action: Action }[]
 }
@@ -22,6 +23,7 @@ export const defaultActions: Bindings = {
   Thumb_Up: 'NONE',
   Thumb_Down: 'NONE',
   ILoveYou: 'NONE',
+  Pinch: 'WALL',
   custom: [],
 }
 

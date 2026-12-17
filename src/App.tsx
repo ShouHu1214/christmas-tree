@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { levels, preference, recommended, type Level, type TreeState } from './settings'
+import { PhotoWall } from './PhotoWall'
+import type { WallCommand } from './wallGestures'
 import { Camera } from './Camera'
 import { GesturePanel } from './GesturePanel'
 import { readBindings, type Action } from './gestureActions'
@@ -32,6 +34,8 @@ function Loading() {
 
 export default function GrandTreeApp() {
   const [sceneState, setSceneState] = useState<TreeState>('FORMED')
+  const [enabled, setEnabled] = useState(false)
+  const [wall, setWall] = useState<{ index: number; direction: number } | null>(null)
   const [reset, setReset] = useState(0)
   const [active, setActive] = useState(!document.hidden)
   const [ready, setReady] = useState(false)
@@ -95,13 +99,31 @@ export default function GrandTreeApp() {
     }
   }
   const resetView = useCallback(() => setReset(n => n + 1), [])
+  const openWall = useCallback((index = 0) => {
+    dialog.current?.close()
+    motion.current = { x: 0, y: 0 }
+    setWall({ index, direction: 0 })
+  }, [])
+  const onWall = useCallback((command: WallCommand) => {
+    if (command === 'CLOSE') {
+      setWall(null)
+      setSceneState('FORMED')
+      motion.current = { x: 0, y: 0 }
+      resetView()
+    } else {
+      const direction = command === 'NEXT' ? 1 : -1
+      setWall(prev => prev && { index: prev.index + direction, direction })
+    }
+  }, [resetView])
   const onGesture = useCallback((action: Action) => {
+    if (dialog.current?.open) return
+    if (action === 'WALL') { openWall(); return }
     if (action === 'RESET') resetView()
     else if (action !== 'NONE') {
       if (typeof action === 'object') resetView()
       setSceneState(action)
     }
-  }, [resetView])
+  }, [resetView, openWall])
 
   return <main className={typeof sceneState === 'object' ? 'showingPattern' : undefined}>
     <div className="stage"
@@ -120,7 +142,7 @@ export default function GrandTreeApp() {
       }}>
       <SceneBoundary>
         <Suspense fallback={null}>
-          <Scene automatic={mode === 'auto'} {...{ meter, dense, sceneState, reset, active, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
+          <Scene automatic={mode === 'auto'} active={active && !wall} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
         </Suspense>
         {!ready && <Loading/>}
       </SceneBoundary>
@@ -128,7 +150,7 @@ export default function GrandTreeApp() {
     <header>
       <div className="brand"><Icon name="tree" size={26}/><span>圣诞记忆</span></div>
       <div className="actions">
-        <Camera {...{motion,active,notify,actions,onGesture}}/>
+        <Camera inWall={!!wall} {...{enabled,setEnabled,motion,active,notify,actions,onGesture,onWall}}/>
         <button className="round" aria-label="设置" onClick={() => openPanel('settings')}><Icon name="tune"/></button>
       </div>
     </header>
@@ -174,9 +196,11 @@ export default function GrandTreeApp() {
         </> : panel === 'gestures' ? <GesturePanel actions={actions} onChange={setActions} onPreview={shape => {
           dialog.current?.close()
           onGesture({ shape })
-        }}/> : <AlbumPanel {...album}/> }
+        }}/> : <AlbumPanel {...album} openWall={openWall}/> }
         {message && <div className="inline" role="status">{message}</div>}
       </div>
     </dialog>
+    {wall && <PhotoWall {...wall} photos={album.photos} title={title} enabled={enabled}
+      onCommand={onWall} onSelect={index => setWall({ index, direction: 0 })}/>}
   </main>
 }

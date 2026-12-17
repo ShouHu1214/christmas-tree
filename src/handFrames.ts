@@ -1,6 +1,7 @@
 import type { Detector } from './handModel'
 import type { Motion } from './settings'
-import { fingerMask, gestures, handPose, poseTracker } from './hand'
+import { wallTracker, type WallCommand } from './wallGestures'
+import { fingerMask, gestures, handPose, poseTracker, type Gesture } from './hand'
 import { actionLabel, assigned, type Bindings, type Action } from './gestureActions'
 
 type Vision = typeof import('@mediapipe/tasks-vision')
@@ -12,11 +13,13 @@ interface Loop {
   motion: Motion
   bindings: { current: Bindings }
   onGesture: (action: Action) => void
+  wall: { current: boolean }
+  onWall: (command: WallCommand) => void
   status: (text: string) => void
   fail: (reason: string) => void
 }
 
-export function trackHands({ player, overlay, vision, model, motion, bindings, onGesture, status, fail }: Loop) {
+export function trackHands({ player, overlay, vision, model, motion, bindings, onGesture, wall, onWall, status, fail }: Loop) {
   // Read a modest CPU-backed image. Some Android camera textures show up on
   // screen but are black when imported directly into a second WebGL context.
   const buffer = document.createElement('canvas')
@@ -24,6 +27,10 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
   const ctx = overlay.getContext('2d')
   const draw = ctx && new vision.DrawingUtils(ctx)
   const confirm = poseTracker()
+  const gallery = wallTracker()
+  let resumeAfter = 0
+  let held: Gesture | null = null
+  let wasInWall = false
   let raf = 0, last = -100, missed = 0, errors = 0
   let lastFrame = performance.now(), direct = !capture
   let zoom = 1, blank = 0
@@ -65,12 +72,19 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
 
     const result = await model.detect(input, now)
     if (stopped) return
+    if (wall.current !== wasInWall) {
+      wasInWall = wall.current
+      gallery.clear()
+      if (!wall.current) resumeAfter = now + 600
+    }
     const hand = result.landmarks[0]
     ctx?.clearRect(0, 0, w, h)
     if (!hand || hand.length < 21) {
       idle()
       confirm(null)
+      gallery.clear()
       missed++
+      if (missed >= 3) held = null
       // Search the centre at a second scale for smaller or more distant hands.
       if (!direct && missed % 6 === 0) zoom = zoom === 1 ? 1.55 : 1
       if (missed >= 3) status(blank >= 10 ? '画面偏暗，请补光' : '请把整只手放入画面')
@@ -79,17 +93,30 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
     missed = 0
     const points = hand.map(p => ({ ...p, x: (p.x - .5) / zoom + .5, y: (p.y - .5) / zoom + .5 }))
     const pose = handPose(points, result.gestures[0]?.[0], w / h)
-    const { custom } = bindings.current
-    const mask = custom.length ? fingerMask(points, w / h) : null
-    const index = mask === null ? -1 : custom.findIndex(c => c.mask === mask && assigned(c.action))
-    const binding = custom[index]
-    const action = binding ? binding.action : pose ? bindings.current[pose] : 'NONE'
-    const name = binding ? '自定' + (index + 1) : pose ? gestures[pose] : ''
-    if (confirm(assigned(action) ? (binding ? 'mask-' + mask : pose) : null)) onGesture(action)
-    const prefix = name === '张掌' || name === '握拳' ? '已' : ''
-    status(name ? prefix + name + ' · ' + actionLabel(action) : '已检测到手')
-    const axis = (n: number) => Math.abs(n) < .1 ? 0 : n
-    motion.current = { x: axis(.5 - points[9].x) * 4, y: axis(points[9].y - .5) * 2 }
+    if (wall.current) {
+      idle()
+      confirm(null)
+      held = pose
+      const command = gallery.update(points, pose, w / h, now)
+      if (command) onWall(command)
+      status('照片墙 · 挥手翻页')
+    } else if (now < resumeAfter || (held && pose === held)) {
+      idle()
+      status('已回到圣诞树')
+    } else {
+      held = null
+      const { custom } = bindings.current
+      const mask = custom.length && pose !== 'Pinch' ? fingerMask(points, w / h) : null
+      const index = mask === null ? -1 : custom.findIndex(c => c.mask === mask && assigned(c.action))
+      const binding = custom[index]
+      const action = binding ? binding.action : pose ? bindings.current[pose] : 'NONE'
+      const name = binding ? '自定' + (index + 1) : pose ? gestures[pose] : ''
+      if (confirm(assigned(action) ? (binding ? 'mask-' + mask : pose) : null)) onGesture(action)
+      const prefix = name === '张掌' || name === '握拳' ? '已' : ''
+      status(name ? prefix + name + ' · ' + actionLabel(action) : '已检测到手')
+      const axis = (n: number) => Math.abs(n) < .1 ? 0 : n
+      motion.current = { x: axis(.5 - points[9].x) * 4, y: axis(points[9].y - .5) * 2 }
+    }
     if (ctx && draw && overlay.clientWidth) {
       draw.drawConnectors(points, vision.GestureRecognizer.HAND_CONNECTIONS, {color:'#ffcc40',lineWidth:4})
       draw.drawLandmarks(points, {color:'#fff',fillColor:'#fff',radius:4})
