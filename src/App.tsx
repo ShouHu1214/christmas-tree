@@ -10,6 +10,10 @@ import { AlbumPanel } from './AlbumPanel'
 import { useAlbum } from './album'
 import './App.css'
 
+const forms = [
+  ['FORMED', 'tree', '圣诞树'], ['STAR', 'star', '五角星'],
+  ['HEART', 'heart', '爱心'], ['GIFT', 'gift', '礼物盒'],
+] as const
 const Scene = lazy(() => import('./Scene'))
 
 class SceneBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
@@ -39,7 +43,7 @@ export default function GrandTreeApp() {
   const [reset, setReset] = useState(0)
   const [active, setActive] = useState(!document.hidden)
   const [ready, setReady] = useState(false)
-  const [panel, setPanel] = useState<'settings' | 'photos' | 'gestures'>('settings')
+  const [panel, setPanel] = useState<'settings' | 'photos' | 'gestures' | 'forms'>('settings')
   const [actions, setActions] = useState(() => readBindings(preference('gestures', '{}')))
   const [message, setMessage] = useState('')
   const [title, setTitle] = useState(() => preference('title', 'Merry Christmas'))
@@ -88,7 +92,7 @@ export default function GrandTreeApp() {
       localStorage.setItem('noel:wish', wish)
       localStorage.setItem('noel:quality', mode)
       localStorage.setItem('noel:dense', String(dense))
-      localStorage.setItem('noel:gestures', JSON.stringify(actions))
+      localStorage.setItem('noel:gestures', JSON.stringify({ version: 2, ...actions }))
     } catch { notify('浏览器禁用了本地存储，本次设置仅临时生效') }
   }, [title, wish, mode, dense, actions, notify])
   function openPanel(next: typeof panel) {
@@ -120,12 +124,13 @@ export default function GrandTreeApp() {
     if (action === 'WALL') { openWall(); return }
     if (action === 'RESET') resetView()
     else if (action !== 'NONE') {
-      if (typeof action === 'object') resetView()
-      setSceneState(action)
+      setSceneState(previous => typeof previous === 'object' && typeof action === 'object' &&
+        previous.shape === action.shape ? previous : action)
     }
   }, [resetView, openWall])
 
-  return <main className={typeof sceneState === 'object' ? 'showingPattern' : undefined}>
+  const pattern = sceneState !== 'FORMED' && sceneState !== 'CHAOS'
+  return <main className={pattern ? 'showingPattern' : undefined}>
     <div className="stage"
       onPointerDown={e => {
         touch.current = { id: e.isPrimary ? e.pointerId : -1, x: e.clientX, y: e.clientY, time: e.timeStamp }
@@ -164,15 +169,23 @@ export default function GrandTreeApp() {
         <button className="primary" onClick={() => setSceneState(s => s === 'FORMED' ? 'CHAOS' : 'FORMED')}>
           <Icon name={sceneState === 'FORMED' ? 'magic' : 'tree'}/>{sceneState === 'FORMED' ? '散开' : '聚合'}
         </button>
+        <button aria-haspopup="dialog" onClick={() => openPanel('forms')}><Icon name="forms"/>形态</button>
         <button onClick={resetView}><Icon name="reset"/>复位</button>
       </nav>
       <p className="tip"><span>单指旋转&emsp;·&emsp;双指缩放&emsp;·&emsp;双击复位</span><span>拖动旋转&emsp;·&emsp;滚轮缩放&emsp;·&emsp;双击复位</span></p>
     </footer>
     {!dialog.current?.open && message && <div role="status" className="toast">{message}</div>}
-    <dialog ref={dialog} aria-labelledby="panel-title" onClick={e => {
+    <dialog ref={dialog} className={panel === 'forms' ? 'formPicker' : undefined} aria-labelledby="panel-title" onClick={e => {
       if (e.target === e.currentTarget) dialog.current?.close()
     }}>
-      <div className="sheet">
+      {panel === 'forms' ? <div className="formOptions">
+        <h2 id="panel-title">选择形态</h2>
+        {forms.map(([value, icon, label]) =>
+          <button key={value} aria-pressed={sceneState === value} onClick={() => {
+            dialog.current?.close()
+            setSceneState(value)
+          }}><Icon name={icon} size={25}/>{label}</button>)}
+      </div> : <div className="sheet">
         <div className="sheetHead">
           {panel === 'gestures' && <button className="round back" aria-label="返回设置" onClick={() => openPanel('settings')}><Icon name="down"/></button>}
           <h2 id="panel-title">{panel === 'settings' ? '圣诞树设置' : panel === 'gestures' ? '手势设置' : '我的相册'}</h2>
@@ -198,7 +211,7 @@ export default function GrandTreeApp() {
           onGesture({ shape })
         }}/> : <AlbumPanel {...album} openWall={openWall}/> }
         {message && <div className="inline" role="status">{message}</div>}
-      </div>
+      </div>}
     </dialog>
     {wall && <PhotoWall {...wall} photos={album.photos} title={title} enabled={enabled}
       onCommand={onWall} onSelect={index => setWall({ index, direction: 0 })}/>}

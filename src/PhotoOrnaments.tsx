@@ -71,10 +71,10 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
   if (!atlas || !side) return null
   return <instancedMesh args={[undefined, undefined, count]} frustumCulled={false}>
     <planeGeometry args={[1,1.16]}/>
-    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, shapeAmount, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
+    <shaderMaterial key={atlas.texture.uuid} side={THREE.DoubleSide} uniforms={{ ...motion, shapeAmount, imported:{value:photos.length ? atlas.total : 0}, scale: {value:scale}, count:{value:count}, sheet: {value:atlas.texture}, cols:{value:atlas.side}, total:{value:atlas.total} }}
       vertexShader={`
         varying vec2 coord; varying float tile;
-        uniform float time, formed, scale, count, shapeAmount;
+        uniform float time, formed, scale, count, shapeAmount, imported;
         mat2 rotation(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
         float random(float i) { return fract(sin(i*45.764)*43758.5453); }
         void main(){
@@ -87,13 +87,31 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
           vec3 base=vec3(sin(a)*r,y,cos(a)*r);
           vec3 scatter=vec3(random(i+1.),random(i+32.),random(i+61.));
           scatter=(scatter-.5)*vec3(32.,26.,30.);
-          vec3 p=position*mix(2.35,scale,formed)*(1.-shapeAmount);
+          vec3 p=position*mix(2.35,scale,formed);
           p.xy=rotation(sin(i*19.)*.24+.045*sin(time+i))*p.xy;
           p.yz=rotation(-.095)*p.yz;
           float yaw=sin(i+time*.45);
           float diff=atan(sin(a),cos(a))-yaw;
           p.zx=rotation(yaw+formed*diff)*p.zx;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(p+mix(scatter,base,formed),1.);
+          vec4 mv=modelViewMatrix*vec4(p+mix(scatter,base,formed),1.);
+          if(shapeAmount>0.) {
+            // Retain the same texture atlas. Only the first instance of
+            // each imported photo joins the gently moving row below the figure.
+            float n=min(imported,5.);
+            float slot=i-(n-1.)*.5;
+            float visible=step(i+.5,imported);
+            if(imported>5.) {
+              slot=mod(i+time*.3+2.5,imported)-2.5;
+              visible*=1.-smoothstep(2.05,2.5,abs(slot));
+            }
+            vec3 center=(modelViewMatrix*vec4(0.,1.,0.,1.)).xyz;
+            vec2 offset=rotation(.12*sin(i*7.4+time*.5))*position.xy;
+            slot=clamp(slot,-2.5,2.5);
+            vec3 card=center+vec3(slot*3.65,-11.45+.17*slot*slot+.085*sin(time+i),0.);
+            card.xy+=offset*2.72*visible;
+            mv.xyz=mix(mv.xyz,card,shapeAmount);
+          }
+          gl_Position=projectionMatrix*mv;
         }`}
       fragmentShader={`
         uniform sampler2D sheet; uniform float cols, total;

@@ -5,6 +5,9 @@ export const actionNames = {
   NONE: '未绑定',
   FORMED: '聚合',
   CHAOS: '散开',
+  STAR: '五角星',
+  HEART: '爱心',
+  GIFT: '礼物盒',
   SHAPE: '自定形态',
   RESET: '复位视角',
   WALL: '照片墙',
@@ -18,9 +21,9 @@ export type Bindings = Record<Gesture, Action> & {
 export const defaultActions: Bindings = {
   Open_Palm: 'CHAOS',
   Closed_Fist: 'FORMED',
-  Victory: 'NONE',
-  Pointing_Up: 'NONE',
-  Thumb_Up: 'NONE',
+  Victory: 'HEART',
+  Pointing_Up: 'STAR',
+  Thumb_Up: 'GIFT',
   Thumb_Down: 'NONE',
   ILoveYou: 'NONE',
   Pinch: 'WALL',
@@ -54,7 +57,11 @@ export function readBindings(raw: string): Bindings {
   try {
     const saved = JSON.parse(raw)
     for (const key of Object.keys(defaultActions) as (keyof Bindings)[]) {
-      if (key !== 'custom') result[key] = readAction(saved?.[key], defaultActions[key])
+      if (key === 'custom') continue
+      // The first release saved NONE even for gestures the user never edited.
+      if (!saved?.version && saved?.[key] === 'NONE' &&
+          (key === 'Pointing_Up' || key === 'Victory' || key === 'Thumb_Up')) continue
+      result[key] = readAction(saved?.[key], defaultActions[key])
     }
     if (Array.isArray(saved?.custom)) {
       for (const item of saved.custom) {

@@ -32,15 +32,28 @@ function distances(points: Point[], aspect: number) {
 }
 
 export function handPose(points: Point[], label: Label | undefined, aspect: number): Gesture | null {
-  if (points.length < 21) return null
+  if (points.length < 21 || distances(points, aspect)(0, 9) < .025) return null
   if (isPinch(points, aspect)) return 'Pinch'
-  if (label && label.score >= .42) {
+  if (label && label.score >= .6) {
     if (Object.hasOwn(gestures, label.categoryName)) return label.categoryName as Gesture
     if (label.categoryName !== 'None') return null
   }
   const fingers = measureFingers(points, aspect)
-  if (fingers && fingers.extended >= 3 && fingers.curled === 0) return 'Open_Palm'
-  if (fingers?.curled === 4) return 'Closed_Fist'
+  if (!fingers) return null
+  const { mask, curled, extended, distance, palm } = fingers
+  if (mask === 2 && curled === 3) return 'Pointing_Up'
+  if (mask === 6 && curled === 2) return 'Victory'
+  if (extended === 4) return 'Open_Palm'
+  if (curled === 4) {
+    const thumb = (distance(4, 17) - distance(3, 17)) / palm
+    if (thumb > .09 && distance(4, 5) > palm * .48) {
+      const vertical = (points[3].y - points[4].y) / palm
+      if (vertical > .085) return 'Thumb_Up'
+      if (vertical < -.085) return 'Thumb_Down'
+      return null
+    }
+    return 'Closed_Fist'
+  }
   return null
 }
 
@@ -78,17 +91,26 @@ export function fingerMask(points: Point[], aspect: number) {
   return mask
 }
 
-// Confirm a pose across frames. Holding it should not undo later touch input.
+// Use elapsed camera time as well as sample count. A brief gap in tracking
+// cannot release a held gesture, and a stalled frame cannot confirm one.
 export function poseTracker() {
-  let previous: string | null = null
-  let stable: string | null = null
+  let candidate: string | null = null, latched: string | null = null
+  let since = 0, lastMatch = -Infinity, lastFrame = -Infinity, lastFire = -Infinity
   let frames = 0
-  return (pose: string | null) => {
-    frames = previous === pose ? frames + 1 : 1
-    previous = pose
-    if (!pose && frames >= 3) stable = null
-    if (!pose || frames < 2 || stable === pose) return null
-    stable = pose
+  return (pose: string | null, now: number) => {
+    if (now - lastFrame > 330 || pose !== candidate) {
+      since = now
+      candidate = pose
+      frames = 0
+    }
+    lastFrame = now
+    if (pose === latched && pose) lastMatch = now
+    else if (now - lastMatch >= 660) latched = null
+    if (!pose || latched === pose) return null
+    frames++
+    if (frames < 4 || now - since < 420 || now - lastFire < 680) return null
+    latched = pose
+    lastMatch = lastFire = now
     return pose
   }
 }

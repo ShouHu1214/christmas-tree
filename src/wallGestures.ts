@@ -8,7 +8,7 @@ type Sample = Point & { time: number }
 // so opening and closing fingers alone cannot change the displayed photo.
 export function wallTracker() {
   let samples: Sample[] = []
-  let fistFrames = 0
+  let fistFrames = 0, fistSince = 0
   let last = 0
   let blockedUntil = 0
   function clear() {
@@ -22,7 +22,12 @@ export function wallTracker() {
     last = now
     if (pose === 'Closed_Fist') {
       samples = []
-      return ++fistFrames === 3 ? 'CLOSE' : null
+      if (!fistFrames) fistSince = now
+      if (++fistFrames >= 4 && now - fistSince >= 330) {
+        fistFrames = 0
+        return 'CLOSE'
+      }
+      return null
     }
     fistFrames = 0
     if (now < blockedUntil) return null

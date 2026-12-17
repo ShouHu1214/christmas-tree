@@ -1,4 +1,4 @@
-import { ShapeContext } from './shape'
+import { samplePattern, ShapeContext } from './shape'
 import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { randomSeries } from './layout'
@@ -7,10 +7,10 @@ import type { Quality, TreeState } from './settings'
 
 // A spiral, bulbs and the pool of light below the tree share one draw call.
 export function FairyLights({ state, quality }: { state: TreeState; quality: Quality }) {
-  const { shapeAmount } = useContext(ShapeContext)
+  const { shapeAmount, pattern, progress } = useContext(ShapeContext)
   const uniforms = useMemo(() => ({
-    shapeAmount, t: { value: 0 }, zoom: { value: 1 }, formed: { value: 0 }, shine: {value:0}
-  }), [shapeAmount])
+    shapeAmount, pattern, progress, t: { value: 0 }, zoom: { value: 1 }, formed: { value: 0 }, shine: {value:0}
+  }), [shapeAmount, pattern, progress])
   const { start, target, color, power } = useMemo(() => {
     const rand = randomSeries(2497)
     const bulbs = quality.lights
@@ -52,6 +52,7 @@ export function FairyLights({ state, quality }: { state: TreeState; quality: Qua
     <shaderMaterial uniforms={uniforms} transparent depthWrite={false} blending={THREE.AdditiveBlending}
       vertexShader={`
         uniform float formed,zoom,t,shine,shapeAmount;
+        ${samplePattern}
         attribute vec3 dest,tint; attribute float power;
         varying vec3 col; varying float pulse, flare;
         void main(){
@@ -60,9 +61,21 @@ export function FairyLights({ state, quality }: { state: TreeState; quality: Qua
           flare=shine*step(1.28,power)*smoothstep(.82,1.,pulse);
           vec3 p=mix(position,dest,smoothstep(0.,1.,formed));
           vec4 mv=modelViewMatrix*vec4(p,1.);
-          gl_Position=projectionMatrix*mv;
-          gl_PointSize=clamp(power * zoom / -mv.z, 2., 98.)*(1.-shapeAmount*.72);
           col=sqrt(tint)*(power<.7 ? .82 : 1.);
+          float diameter=power*(1.-shapeAmount*.72);
+          if (shapeAmount>0. && gl_VertexID < 180) {
+            vec4 point=readPattern(gl_VertexID,0);
+            vec3 glow=patternPoint(point.xyz,t);
+            glow.z+=.19;
+            mv.xyz=mix(mv.xyz,glow,shapeAmount);
+            float spark=pow(.5+.5*sin(1.9*t+position.y),5.)*point.w;
+            flare=mix(flare,spark,shapeAmount);
+            pulse=mix(pulse,.18+.74*spark,shapeAmount);
+            diameter=mix(diameter,.72+1.98*spark,shapeAmount);
+            col=mix(col,vec3(1.,.79,.51),shapeAmount);
+          }
+          gl_Position=projectionMatrix*mv;
+          gl_PointSize=clamp(diameter*zoom/-mv.z,1.,98.);
         }`}
       fragmentShader={`
         varying vec3 col; varying float pulse, flare;

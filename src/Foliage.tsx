@@ -1,4 +1,4 @@
-import { ShapeContext } from './shape'
+import { samplePattern, ShapeContext } from './shape'
 import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
@@ -77,8 +77,8 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
     <shaderMaterial side={THREE.DoubleSide} uniforms={uniforms}
       vertexShader={`
         attribute vec3 shoot, away, light;
-        uniform float time, formed, width, pixel, shapeAmount, progress;
-        uniform highp sampler2D pattern;
+        uniform float time, formed, width, pixel, shapeAmount;
+        ${samplePattern}
         varying vec3 tint;
         void main() {
           int idx=gl_VertexID%3;
@@ -93,22 +93,24 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
           centre.y+=wave*mix(.65,.022,f);
           centre.x+=sin(time*.6+centre.y)*(.04*f+.4*(1.-f));
           vec4 mv=modelViewMatrix*vec4(centre,1.);
+          vec3 targetTint=vec3(0.);
           float shimmer=0.;
           if(shapeAmount>0.) {
             shimmer=.5+.5*sin(time*(1.5+light.g*1.5)+phase);
             int id=gl_VertexID/3;
-            vec4 points=texelFetch(pattern,ivec2(id%256,id/256),0);
-            vec2 uv=mix(points.ba,points.rg,progress)-.5;
-            vec3 local=vec3(uv*18.+.072*vec2(wave,2.*shimmer-1.), (light.r-.5)*1.6);
-            vec4 center=modelViewMatrix*vec4(0.,1.,0.,1.);
-            mv.xyz=mix(mv.xyz,center.xyz+local,shapeAmount);
+            vec4 point=readPattern(id,0);
+            vec3 target=patternPoint(point.xyz,time);
+            target.xy+=.055*vec2(wave,2.*shimmer-1.);
+            mv.xyz=mix(mv.xyz,target,shapeAmount);
+            targetTint=readPattern(id,1).rgb*(.75+.34*shimmer+.11*corner.x);
+            targetTint+=vec3(1.,.88,.63)*smoothstep(.93,1.,shimmer)*point.w*.56;
           }
           vec3 dir=mat3(modelViewMatrix)*tip;
           vec2 perp=normalize(vec2(-dir.y,dir.x)+vec2(.0001));
           float px=max(.001, -mv.z*pixel*.828);
           float w=max(px*1.25,width*(.66+light.g*.68));
           float speck=max(px*1.65, .028+.088*light.r);
-          speck=mix(speck,max(px*1.7,.048+.095*shimmer),shapeAmount);
+          speck=mix(speck,max(px*2.05,.08+.105*shimmer),shapeAmount);
           mv.xyz+=dir*(corner.x*f);
           mv.xy+=perp*corner.y*mix(speck,w,f);
           mv.xy+=vec2(perp.y,-perp.x)*speck*(corner.x-.5)*(1.-f);
@@ -120,8 +122,7 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
           if(light.b>.964) green=mix(green,vec3(.69,.95,.82),.64*corner.x+.13);
           vec3 sparks=mix(vec3(.18,.72,.55),vec3(1.,.82,.46),step(.62,light.g));
           tint=mix(sparks*(.68+.28*wave+.18*corner.x),green,f);
-          vec3 gold=mix(vec3(1.,.54,.14),vec3(1.,.99,.79),shimmer);
-          tint=mix(tint,mix(gold,vec3(.66,1.,.86),step(.93,light.r)),shapeAmount);
+          tint=mix(tint,targetTint,shapeAmount);
         }`}
       fragmentShader={`varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}`}/>
   </mesh>

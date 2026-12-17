@@ -30,6 +30,7 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
   const gallery = wallTracker()
   let resumeAfter = 0
   let held: Gesture | null = null
+  let accepted: string | null = null
   let wasInWall = false
   let raf = 0, last = -100, missed = 0, errors = 0
   let lastFrame = performance.now(), direct = !capture
@@ -81,10 +82,11 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
     ctx?.clearRect(0, 0, w, h)
     if (!hand || hand.length < 21) {
       idle()
-      confirm(null)
+      confirm(null, now)
       gallery.clear()
       missed++
       if (missed >= 3) held = null
+      if (missed >= 7) accepted = null
       // Search the centre at a second scale for smaller or more distant hands.
       if (!direct && missed % 6 === 0) zoom = zoom === 1 ? 1.55 : 1
       if (missed >= 3) status(blank >= 10 ? '画面偏暗，请补光' : '请把整只手放入画面')
@@ -95,7 +97,8 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
     const pose = handPose(points, result.gestures[0]?.[0], w / h)
     if (wall.current) {
       idle()
-      confirm(null)
+      confirm(null, now)
+      accepted = null
       held = pose
       const command = gallery.update(points, pose, w / h, now)
       if (command) onWall(command)
@@ -111,9 +114,14 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
       const binding = custom[index]
       const action = binding ? binding.action : pose ? bindings.current[pose] : 'NONE'
       const name = binding ? '自定' + (index + 1) : pose ? gestures[pose] : ''
-      if (confirm(assigned(action) ? (binding ? 'mask-' + mask : pose) : null)) onGesture(action)
-      const prefix = name === '张掌' || name === '握拳' ? '已' : ''
-      status(name ? prefix + name + ' · ' + actionLabel(action) : '已检测到手')
+      const key = assigned(action) ? (binding ? 'mask-' + mask : pose) : null
+      if (confirm(key, now)) {
+        onGesture(action)
+        accepted = key
+      }
+      if (!key) status(name ? name + ' · ' + actionLabel(action) : '已检测到手')
+      else if (key !== accepted) status('请保持 · ' + name)
+      else status((name === '张掌' || name === '握拳' ? '已' : '') + name + ' · ' + actionLabel(action))
       const axis = (n: number) => Math.abs(n) < .1 ? 0 : n
       motion.current = { x: axis(.5 - points[9].x) * 4, y: axis(points[9].y - .5) * 2 }
     }

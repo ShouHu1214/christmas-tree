@@ -2,11 +2,10 @@ import { createContext, useLayoutEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { randomSeries } from './layout'
+import { band, rows, figureData } from './figures'
 import type { TreeState } from './settings'
 
-// One texel per particle. RG stores a new destination and BA the previous one.
-// Upload only on text changes, leaving normal tree rendering free of CPU sampling.
-function sampleShape(text: string, texture: THREE.DataTexture, mix: number) {
+function sampleShape(text: string) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return false
@@ -32,18 +31,21 @@ function sampleShape(text: string, texture: THREE.DataTexture, mix: number) {
     filled.push(pos)
   }
   if (!filled.length) return false
-  const scale = 238 / Math.max(1, x1 - x0 + 1, y1 - y0 + 1)
+  const scale = 200 / Math.max(1, x1 - x0 + 1, y1 - y0 + 1)
   const rand = randomSeries(3214)
-  const data = texture.image.data as Uint8Array
-  for (let i = 0; i < data.length; i += 4) {
+  const data = new Uint8Array(band*2)
+  for (let i = 0; i < band; i += 4) {
     const pos = filled[Math.floor(rand() * filled.length)]
-    data[i+2] += (data[i] - data[i+2]) * mix
-    data[i+3] += (data[i+1] - data[i+3]) * mix
+    data[i+2] = 128 + (rand()-.5)*18
+    data[i+3] = 175
+    data[i+band] = 255
+    data[i+band+1] = 155 + rand()*100
+    data[i+band+2] = 64 + rand()*110
+    data[i+band+3] = 255
     data[i] = 128 + (pos % 512 + rand() - .5 - (x1+x0)/2) * scale
     data[i+1] = 128 + ((y1+y0)/2 + rand() - .5 - Math.floor(pos / 512)) * scale
   }
-  texture.needsUpdate = true
-  return true
+  return data
 }
 
 function createTransition() {
@@ -51,7 +53,8 @@ function createTransition() {
     shapeAmount: { value: 0 },
     pattern: { value: null as THREE.DataTexture | null },
     progress: { value: 1 },
-    text: '',
+    key: '',
+    elapsed: 1,
     raw: 0,
   }
 }
@@ -60,24 +63,56 @@ export const ShapeContext = createContext(createTransition())
 export function useShapeTransition(state: TreeState, notify: (message: string) => void) {
   const shape = useMemo(createTransition, [])
   const text = typeof state === 'object' ? state.shape.trim() : ''
+  const figure = typeof state === 'string' && state !== 'FORMED' && state !== 'CHAOS' ? state : null
+  const key = figure ?? (text ? 'text:' + text : '')
   useLayoutEffect(() => {
-    if (!text || text === shape.text) return
-    const texture = shape.pattern.value ?? new THREE.DataTexture(new Uint8Array(256*256*4), 256, 256)
-    if (!sampleShape(text, texture, shape.progress.value)) {
+    if (!key || key === shape.key) return
+    const target = figure ? figureData(figure) : sampleShape(text)
+    if (!target) {
       notify('此图案无法显示，请换一个文字或符号')
       return
     }
+    const texture = shape.pattern.value ?? new THREE.DataTexture(new Uint8Array(band*4), 256, rows*4)
+    const bytes = texture.image.data as Uint8Array
+    // Rebase positions and colours on the currently displayed intermediate
+    // state. No previous morph needs to finish before the next one can begin.
+    const offset = target.length
+    const mix = shape.progress.value
+    if (mix >= 1) bytes.copyWithin(offset, 0, offset)
+    else for (let i=0; i<offset; i++) {
+      bytes[i+offset] = Math.round(bytes[i+offset]*(1-mix) + bytes[i]*mix)
+    }
+    bytes.set(target)
+    texture.needsUpdate = true
     shape.pattern.value = texture
-    shape.progress.value = shape.raw > .05 ? 0 : 1
-    shape.text = text
-  }, [shape, text, notify])
+    shape.elapsed = shape.raw > .003 ? 0 : 1
+    shape.progress.value = shape.elapsed
+    shape.key = key
+  }, [shape, key, figure, text, notify])
   useLayoutEffect(() => () => shape.pattern.value?.dispose(), [shape])
   useFrame((_, delta) => {
-    const dt = Math.min(.1, delta)
-    const target = text && text === shape.text ? 1 : 0
-    shape.raw = THREE.MathUtils.damp(shape.raw, target, 4, dt)
+    const dt = Math.min(.065, delta)
+    const target = key && key === shape.key ? 1 : 0
+    shape.raw = THREE.MathUtils.damp(shape.raw, target, 3.4, dt)
     shape.shapeAmount.value = THREE.MathUtils.smoothstep(shape.raw, .003, .997)
-    shape.progress.value = THREE.MathUtils.damp(shape.progress.value, 1, 4.8, dt)
+    shape.elapsed = Math.min(1, shape.elapsed + dt / .95)
+    shape.progress.value = THREE.MathUtils.smoothstep(shape.elapsed, 0, 1)
   }, -2)
   return shape
 }
+
+// Shared by pine needles and point lights so glints stay on the moving surface.
+export const samplePattern = `
+  uniform highp sampler2D pattern;
+  uniform float progress;
+  vec4 readPattern(int id, int layer) {
+    ivec2 cell = ivec2(id%256,id/256 + layer*${rows});
+    return mix(texelFetch(pattern,cell+ivec2(0,${rows*2}),0), texelFetch(pattern,cell,0),progress);
+  }
+  vec3 patternPoint(vec3 packedPoint, float t) {
+    vec3 local=(packedPoint*255.-128.)/12.;
+    float a=.095*sin(t*.82);
+    local.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*local.xz;
+    return (modelViewMatrix*vec4(0.,1.,0.,1.)).xyz+local;
+  }
+`
