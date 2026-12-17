@@ -1,21 +1,20 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// The upstream assets are identical. Keep all originals but transfer one copy per photo.
-const photos = new Map<string, string>()
-for (const name of readdirSync('public/photos').filter(n => /\.jpg$/i.test(n))) {
-  photos.set(createHash('sha256').update(readFileSync('public/photos/' + name)).digest('hex'), name)
-}
 export default defineConfig({
-  define: { __DEFAULT_PHOTOS__: JSON.stringify([...photos.values()]) },
   base: './',
-  build: { target: ['es2020', 'safari16'] },
+  build: { target: ['es2020', 'safari16'], copyPublicDir: false },
   plugins: [react(), {
     name: 'noel-offline',
     apply: 'build',
     closeBundle() {
+      // Retain upstream originals in source only. No portrait in the
+      // published site, installation archive or service worker cache.
+      for (const name of readdirSync('public')) {
+        if (name !== 'photos') cpSync('public/' + name, 'dist/' + name, { recursive: true })
+      }
       const assets = readdirSync('dist/assets').map(name => 'assets/' + name)
       const cameraAsset = (file: string) => /vision_bundle|vision\.worker/.test(file)
       // Older service workers intercept index.html, including URLs with a query.
@@ -25,7 +24,6 @@ export default defineConfig({
       const core = [
         'index.html', 'play.html', 'manifest.webmanifest', 'noel.svg', 'noel-180.png', 'noel-192.png', 'noel-512.png',
         ...assets.filter(file => !cameraAsset(file)),
-        ...Array.from(photos.values(), name => 'photos/' + name),
       ]
       const vision = [
         ...assets.filter(cameraAsset),

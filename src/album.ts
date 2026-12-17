@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Photo } from './settings'
 
-declare const __DEFAULT_PHOTOS__: string[]
-export const defaults = __DEFAULT_PHOTOS__.map(file => import.meta.env.BASE_URL + 'photos/' + file)
-
 function openAlbum() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('noel-photos', 1)
@@ -29,14 +26,14 @@ async function storePhotos(action?: Photo | string) {
   } finally { db.close() }
 }
 
-export async function decode(source: string | Blob) {
+export async function decode(source: Blob) {
   const image = new Image()
-  const url = typeof source === 'string' ? source : URL.createObjectURL(source)
+  const url = URL.createObjectURL(source)
   try {
     image.src = url
     await image.decode()
     return image
-  } finally { if (typeof source !== 'string') URL.revokeObjectURL(url) }
+  } finally { URL.revokeObjectURL(url) }
 }
 
 async function compress(file: File) {
@@ -92,7 +89,7 @@ export function useAlbum(notify: (message: string) => void) {
     finally { setBusy('') }
   }
   async function remove(id: string) {
-    if (id === 'clear' && !confirm('清空本机的自定义照片并恢复默认挂饰？此操作无法撤销。')) return
+    if (id === 'clear' && !confirm('清空本机的自定义照片并换回五彩星星？此操作无法撤销。')) return
     setBusy('正在更新…')
     try { await change(id) }
     catch { notify('更新失败，请检查浏览器的存储权限') }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { defaults } from './album'
+import { starCount } from './starLights'
 import type { Photo } from './settings'
 
 type Source = 'hand' | 'touch' | 'album'
-export type Focus = { index: number; image: Blob | string; held: boolean; key: number }
+export type Focus = { index: number; image?: Blob; held: boolean; key: number }
 
 export function usePhotoFocus(photos: Photo[], active: boolean) {
   const [focus, setFocus] = useState<Focus | null>(null)
@@ -25,12 +25,11 @@ export function usePhotoFocus(photos: Photo[], active: boolean) {
   const show = useCallback((source: Source, selected?: number) => {
     if (owner.current && owner.current !== 'album') return
     const list = album.current
-    const count = list.length || defaults.length
-    if (!count) return
+    const count = list.length || starCount
     const index = (selected ?? next.current) % count
     next.current = (index + 1) % count
     owner.current = source
-    setFocus({ index, image: list[index]?.blob ?? defaults[index], held: true, key: ++sequence.current })
+    setFocus({ index, image: list[index]?.blob, held: true, key: ++sequence.current })
   }, [])
   useEffect(() => {
     if (!active) release()
