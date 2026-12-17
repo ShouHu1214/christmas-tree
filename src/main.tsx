@@ -14,6 +14,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     const registration = await navigator.serviceWorker.ready
     registration.active?.postMessage('warm')
   }
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', warm)
+  }
   navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js', { updateViaCache: 'none' })
     .then(warm).catch(() => console.warn('离线缓存不可用，仍可在线访问'))
   window.addEventListener('online', warm)

@@ -10,6 +10,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version)
     await cache.addAll(core.map(file => new Request(absolute(file), {cache:'reload'})))
+    await self.skipWaiting()
   })())
 })
 

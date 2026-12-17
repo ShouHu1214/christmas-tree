@@ -17,8 +17,11 @@ export default defineConfig({
     apply: 'build',
     closeBundle() {
       const assets = readdirSync('dist/assets').map(name => 'assets/' + name)
+      // Older service workers intercept index.html, including URLs with a query.
+      // This path gives existing installs an immediate way to open the revised app.
+      writeFileSync('dist/play.html', readFileSync('dist/index.html'))
       const core = [
-        'index.html', 'manifest.webmanifest', 'noel.svg', 'noel-180.png', 'noel-192.png', 'noel-512.png',
+        'index.html', 'play.html', 'manifest.webmanifest', 'noel.svg', 'noel-180.png', 'noel-192.png', 'noel-512.png',
         ...assets.filter(file => !file.includes('vision_bundle')),
         ...Array.from(photos.values(), name => 'photos/' + name),
       ]

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GestureRecognizer } from '@mediapipe/tasks-vision'
+import { trackHands } from './handFrames'
 import { Icon } from './Icon'
 import type { Motion, TreeState } from './settings'
 
@@ -37,7 +38,7 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
       pending.current = request()
       pending.current.catch(() => {})
       setEnabled(true)
-      setFolded(window.innerWidth < 700 || window.innerHeight < 500)
+      setFolded(false)
     } catch { notify('相机不可用，可继续触控操作') }
   }
 
@@ -52,10 +53,12 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
     let closed = false
     let stream: MediaStream | undefined
     let model: GestureRecognizer | undefined
-    let raf = 0, timer = 0, last = -100, frame = -1
+    let timer = 0
+    let stopTracking: (() => void) | undefined
     function release() {
+      if (closed) return
       closed = true
-      cancelAnimationFrame(raf)
+      stopTracking?.()
       clearTimeout(timer)
       motion.current = { x: 0, y: 0 }
       if (player.srcObject === stream) player.srcObject = null
@@ -87,49 +90,23 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
         timer = window.setTimeout(() => fail('手势模型加载超时'), 55000)
       }, 6000)
       try {
-        const { GestureRecognizer, FilesetResolver, DrawingUtils } = await import('@mediapipe/tasks-vision')
-        const vision = await FilesetResolver.forVisionTasks(source.slice(0, -1))
+        const tasks = await import('@mediapipe/tasks-vision')
+        const vision = await tasks.FilesetResolver.forVisionTasks(source.slice(0, -1))
         if (closed) return
-        const load = (delegate: 'GPU' | 'CPU') => GestureRecognizer.createFromOptions(vision, {
+        const load = (delegate: 'GPU' | 'CPU') => tasks.GestureRecognizer.createFromOptions(vision, {
           baseOptions: { modelAssetPath: source + 'gesture_recognizer.task', delegate },
-          runningMode: 'VIDEO', numHands: 1
+          runningMode: 'VIDEO', numHands: 1,
+          minHandDetectionConfidence: .33, minHandPresenceConfidence: .38, minTrackingConfidence: .4
         })
         let instance: GestureRecognizer
-        try { instance = await load('GPU') }
-        catch { if (closed) return; instance = await load('CPU') }
+        try { instance = await load('CPU') }
+        catch { if (closed) return; instance = await load('GPU') }
         if (closed) { instance.close(); return }
         model = instance
         clearTimeout(timer)
-        setStatus('张手散开 · 握拳聚合')
-        const ctx = overlay.getContext('2d')
-        const draw = ctx && new DrawingUtils(ctx)
-        function predict(now: number) {
-          if (!model || closed) return
-          if (now - last > 85 && player.readyState >= 2 && player.currentTime !== frame) {
-            last = now
-            frame = player.currentTime
-            try {
-              const result = model.recognizeForVideo(player, now)
-              const gesture = result.gestures[0]?.[0]
-              if (gesture?.score > .4) {
-                if (gesture.categoryName === 'Open_Palm') onGesture('CHAOS')
-                if (gesture.categoryName === 'Closed_Fist') onGesture('FORMED')
-              }
-              const points = result.landmarks[0]
-              const axis = (n: number) => Math.abs(n) < .1 ? 0 : n
-              motion.current = points ? {x: axis(.5 - points[0].x) * 4, y: axis(points[9].y - .5) * 2} : {x:0,y:0}
-              if (ctx && draw && overlay.clientWidth) {
-                ctx.clearRect(0,0,overlay.width,overlay.height)
-                if (points) {
-                  draw.drawConnectors(points, GestureRecognizer.HAND_CONNECTIONS, {color:'#ffe38f',lineWidth:2})
-                  draw.drawLandmarks(points, {color:'#fff',radius:2})
-                }
-              }
-            } catch { fail('识别暂停'); return }
-          }
-          raf = requestAnimationFrame(predict)
-        }
-        raf = requestAnimationFrame(predict)
+        stopTracking = trackHands({
+          player, overlay, vision: tasks, model, motion, onGesture, status: setStatus, fail
+        })
       } catch { fail('手势资源未加载，请联网后重试') }
     }
     void start()
@@ -139,10 +116,10 @@ export function Camera({ active, motion, onGesture, notify }: Props) {
   return <>
     <button onClick={toggle} aria-pressed={enabled}><Icon name="hand"/>{enabled ? '关闭手势' : '开启手势'}</button>
     {enabled && <aside className={'preview' + (folded ? ' folded' : '')}>
-      <video ref={video} playsInline muted autoPlay />
+      <video ref={video} playsInline muted autoPlay disablePictureInPicture />
       <canvas ref={canvas} width="320" height="240"/>
       <button aria-label={folded ? '展开预览' : '收起预览'} onClick={() => setFolded(v => !v)}>
-        {folded ? (status.startsWith('张手') ? '显示预览' : status) : status}<Icon name={folded ? 'up' : 'down'} size={15}/></button>
+        <span role="status">{status}</span><Icon name={folded ? 'up' : 'down'} size={15}/></button>
     </aside>}
   </>
 }

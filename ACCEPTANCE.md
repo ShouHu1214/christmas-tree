@@ -26,6 +26,7 @@
 - 使用 Chrome 无头浏览器和软件 WebGL，模拟 390×844、844×390 视口。通过触摸事件验证拖动、捏合、双击复位，检查聚散、设置、导入测试图片、无效文件提示、刷新保留、删除、恢复和画质切换。
 - 在本地生产子路径测试 Service Worker。缓存后断网刷新，场景正常加载，模拟摄像头可离线初始化 MediaPipe。验证拒绝权限后可触控，允许后能开关预览，关闭时轨道终止。模拟 pagehide 与 pageshow，验证重启。
 - 桌面 Chrome 1366×800 回归鼠标拖动、滚轮、复位、流畅与高清模式。可再用其他桌面浏览器复查。
+- 手势修复回归使用 [MediaPipe 测试集](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/tasks/testdata/vision/BUILD) 的 left_hands、fist、pointing_up 图像，通过浏览器模拟视频流送入实际模型。验证模拟竖屏尺寸、播放时钟停在零和手部图像缩小的情形。依次张掌、握拳、伸食指、再张掌，确认散开、聚合、保持、再散开。未在代码中伪造模型输出。
 
 ## 尚待实测
 

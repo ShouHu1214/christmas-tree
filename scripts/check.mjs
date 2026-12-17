@@ -8,7 +8,8 @@ const assets = ['core','optional'].flatMap(name =>
 for (const asset of assets) {
   assert.ok(!asset.startsWith('/') && !asset.includes('://') && existsSync('dist/' + asset), asset)
 }
-assert.ok(assets.includes('index.html'))
+assert.ok(assets.includes('index.html') && assets.includes('play.html'))
+assert.equal(text('play.html'), text('index.html'))
 assert.ok(assets.some(f=>f.endsWith('.wasm')))
 assert.ok(assets.some(f=>f.startsWith('photos/')))
 const manifest = JSON.parse(text('manifest.webmanifest'))
