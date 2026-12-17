@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { levels, preference, recommended, type Level, type TreeState } from './settings'
 import { PhotoFocus } from './PhotoFocus'
 import { usePhotoFocus } from './usePhotoFocus'
+import { useRecordMode } from './useRecordMode'
 import { Camera } from './Camera'
 import { GesturePanel } from './GesturePanel'
 import { readBindings, type Action } from './gestureActions'
@@ -40,7 +41,7 @@ export default function GrandTreeApp() {
   const [sceneState, setSceneState] = useState<TreeState>('FORMED')
   const [enabled, setEnabled] = useState(false)
   const holdTimer = useRef(0)
-  const [recordMode, setRecordMode] = useState(false)
+  const { recordMode, startRecordingView, stopRecordingView } = useRecordMode()
   const exitingTap = useRef(false)
   const exitTaps = useRef({ count: 0, time: 0 })
   const [reset, setReset] = useState(0)
@@ -103,7 +104,7 @@ export default function GrandTreeApp() {
     setMessage('')
     lastTap.current.time = 0
     exitTaps.current.count = 0
-    setRecordMode(true)
+    void startRecordingView()
   }
   const onReady = useCallback(() => setReady(true), [])
   const onSlow = useCallback(() => {
@@ -198,7 +199,7 @@ export default function GrandTreeApp() {
           taps.time = e.timeStamp
           if (taps.count === 4) {
             exitingTap.current = true
-            setRecordMode(false)
+            stopRecordingView()
           }
           return
         }
@@ -271,7 +272,7 @@ export default function GrandTreeApp() {
           <button className="toGestures recordButton" onClick={enterRecordMode} aria-label="录屏模式">
             <Icon name="record"/>录屏模式<small>连点四次退出</small>
           </button>
-          <p className="note">隐藏按钮和相机预览，请用系统录屏保存视频。</p>
+          <p className="note">全屏展示，隐藏按钮和相机小窗。请用系统录屏保存视频。</p>
         </> : panel === 'gestures' ? <GesturePanel actions={actions} onChange={setActions} onPreview={shape => {
           dialog.current?.close()
           onGesture({ shape })

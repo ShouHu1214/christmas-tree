@@ -153,6 +153,8 @@ input[type=text],input:not([type]) { display:block; width:100%; margin-top:8px; 
 }
 .recordButton { margin-top:10px }
 .recordButton small { margin-left:auto; font-size:12px; color:#bad1c6 }
+:fullscreen main.recordMode { height:100% }
+:-webkit-full-screen main.recordMode { height:100% }
 /* Keep the camera and controls mounted so their state and framing survive. */
 .recordMode header { opacity:0 }
 .recordMode header, .recordMode header * { pointer-events:none }
