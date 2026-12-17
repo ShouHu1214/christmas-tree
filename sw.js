@@ -1,7 +1,7 @@
 // Build-time substitution keeps the cache specific to both this release and this path.
 const prefix = 'noel:' + self.registration.scope + ':'
-const version = prefix + "9e526b58ab3df8ae"
-const core = ["index.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-C68WU-Qc.css","assets/index-DAL-ShEc.js","assets/Scene-CHu5QAUM.js","photos/top.jpg"]
+const version = prefix + "b24465b916072c14"
+const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-DNcoJf3m.css","assets/index-DX3reCVn.js","assets/Scene-__YNGhUk.js","photos/top.jpg"]
 const optional = ["assets/vision_bundle-WOoBLUQl.js","vision/gesture_recognizer.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm"]
 const absolute = path => new URL(path, self.registration.scope).href
 const known = new Set([...core, ...optional].map(absolute))
@@ -10,6 +10,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version)
     await cache.addAll(core.map(file => new Request(absolute(file), {cache:'reload'})))
+    await self.skipWaiting()
   })())
 })
 
