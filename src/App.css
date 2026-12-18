@@ -1,3 +1,4 @@
+.backdrop { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
 .stage,.loading { position:absolute; inset:0; touch-action:none }
 .stage canvas { touch-action:none !important; outline:none }
 .loading { display:grid; justify-items:center; place-content:center; gap:16px; color:var(--gold); font-size:14px; background:#031b1c }
@@ -33,6 +34,14 @@ dialog::backdrop { background:#000b0db0; -webkit-backdrop-filter:blur(5px); back
 h2 { font-size:20px; letter-spacing:.09em }
 label,h3 { display:block; margin:6px 0 16px; color:var(--gold); font-size:14px; font-weight:500 }
 input[type=text],input:not([type]) { display:block; width:100%; margin-top:8px; border:1px solid var(--line); background:#031c19; padding:12px; color:white; border-radius:12px; font-size:16px; user-select:text; -webkit-user-select:text }
+.sheet #background-title { margin:0 0 8px }
+.skies { display:flex; gap:8px; margin-bottom:16px }
+.skies button { position:relative; flex:1; border:1px solid #ffffff35; border-radius:13px; min-height:52px; padding:0; color:#fff; text-shadow:0 1px 5px #000 }
+.skies .aurora { background:linear-gradient(110deg,#071429 8%,#198f82 24%,#12515c 32%,#10233e 60%,#455592 84%,#0d2238) }
+.skies .snow { background:radial-gradient(circle at 22% 32%,#fff 1px,transparent 2px),radial-gradient(circle at 78% 78%,#fff 1px,transparent 2px),radial-gradient(circle at 13% 65%,#badeff 1.5px,transparent 3px),linear-gradient(155deg,#152b51,#2c5278 58%,#91b7d3) }
+.skies .stars { background:radial-gradient(circle at 23% 68%,#ffd89f 1px,transparent 2px),radial-gradient(circle at 14% 36%,#eef 1px,transparent 2px),radial-gradient(circle at 76% 23%,#eef 1px,transparent 2px),linear-gradient(40deg,#0f1335,#39295e 54%,#664775 70%,#151539) }
+.skies [aria-pressed=true] { border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold); font-weight:600 }
+.skies [aria-pressed=true]::after { content:""; position:absolute; right:7px; top:7px; width:6px; height:6px; border-radius:50%; background:var(--gold) }
 .options { gap:6px }
 .options button { flex:1; padding:0; border:1px solid var(--line); border-radius:13px }
 .note,.inline { margin-top:12px; color:#bacfc5; font-size:13px; line-height:1.65 }

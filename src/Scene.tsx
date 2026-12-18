@@ -2,9 +2,9 @@ import { useState, useRef, useLayoutEffect, type ComponentRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
-import type { SceneProps } from './settings'
+import type { Background, SceneProps } from './settings'
 import { ShapeContext, useShapeTransition } from './shape'
-import { Snow } from './Snow'
+import { Sky } from './Sky'
 import { TopStar } from './Star'
 import { Foliage } from './Foliage'
 import { LargeGifts } from './LargeGifts'
@@ -85,7 +85,7 @@ function View({ reset, motion, sceneState, onReady, quality, active, adjust, met
     onStart={() => { busy.current = true }} onEnd={() => { busy.current = false }} />
 }
 
-export default function Scene(props: SceneProps) {
+export default function Scene({background, ...props}: SceneProps & { background: Background }) {
   const { quality, active, automatic, onSlow } = props
   const [cut, setCut] = useState(0)
   const maxDpr = Math.min(window.devicePixelRatio || 1, quality.dpr)
@@ -109,6 +109,7 @@ export default function Scene(props: SceneProps) {
     dpr={ratio} gl={{ alpha: true, antialias: false, toneMapping: THREE.ReinhardToneMapping }}>
     <View {...props} adjust={adjust} />
     <Tree {...props}/>
+    <Sky background={background} quality={quality}/>
   </Canvas>
 }
 
@@ -122,6 +123,5 @@ function Tree(props: SceneProps) {
     <LargeGifts state={sceneState} />
     <FairyLights quality={quality} state={sceneState} />
     <TopStar state={sceneState} />
-    <Snow count={quality.lights * 10} />
   </ShapeContext.Provider>
 }

@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { levels, preference, recommended, type Level, type TreeState } from './settings'
+import { Backdrop } from './Backdrop'
+import { backgrounds, levels, preference, recommended, type Level, type TreeState } from './settings'
 import { PhotoFocus } from './PhotoFocus'
 import { usePhotoFocus } from './usePhotoFocus'
 import { useRecordMode } from './useRecordMode'
@@ -53,6 +54,10 @@ export default function GrandTreeApp() {
   const [title, setTitle] = useState(() => preference('title', 'Merry Christmas'))
   const [wish, setWish] = useState(() => preference('wish', '愿所有美好，如约而至'))
   const [dense, setDense] = useState(() => preference('dense', 'false') === 'true')
+  const [background, setBackground] = useState(() => {
+    const saved = preference('background', '')
+    return (backgrounds.find(([id]) => id === saved) ?? backgrounds[0])[0]
+  })
   const [mode, setMode] = useState<'auto' | Level>(() => {
     const saved = preference('quality', 'auto')
     return saved === 'high' || saved === 'medium' || saved === 'low' ? saved : 'auto'
@@ -130,10 +135,11 @@ export default function GrandTreeApp() {
       localStorage.setItem('noel:title', title)
       localStorage.setItem('noel:wish', wish)
       localStorage.setItem('noel:quality', mode)
+      localStorage.setItem('noel:background', background)
       localStorage.setItem('noel:dense', String(dense))
       localStorage.setItem('noel:gestures', JSON.stringify({ version: 2, ...actions }))
     } catch { notify('浏览器禁用了本地存储，本次设置仅临时生效') }
-  }, [title, wish, mode, dense, actions, notify])
+  }, [title, wish, mode, dense, background, actions, notify])
   function openPanel(next: typeof panel) {
     cancelTouch()
     release()
@@ -165,6 +171,7 @@ export default function GrandTreeApp() {
         e.stopPropagation()
       }
     }}>
+    <Backdrop background={background}/>
     <div className="stage"
       onPointerDown={e => {
         cancelTouch()
@@ -211,7 +218,7 @@ export default function GrandTreeApp() {
       }}>
       <SceneBoundary>
         <Suspense fallback={null}>
-          <Scene automatic={mode === 'auto'} active={active} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
+          <Scene background={background} automatic={mode === 'auto'} active={active} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
         </Suspense>
         {!ready && <Loading/>}
       </SceneBoundary>
@@ -255,6 +262,12 @@ export default function GrandTreeApp() {
           <h2 id="panel-title">{panel === 'settings' ? '圣诞树设置' : panel === 'gestures' ? '手势设置' : '我的相册'}</h2>
           <button className="round" aria-label="关闭" onClick={() => dialog.current?.close()}><Icon name="close"/></button></div>
         {panel === 'settings' ? <>
+          <h3 id="background-title">背景</h3>
+          <div className="skies" role="group" aria-labelledby="background-title">
+            {backgrounds.map(([id, name]) =>
+              <button key={id} className={id} aria-pressed={background === id}
+                onClick={() => setBackground(id)}>{name}</button>)}
+          </div>
           <label>标题<input maxLength={24} value={title} onChange={e => setTitle(e.target.value)} placeholder="Merry Christmas"/></label>
           <label>祝福语<input maxLength={36} value={wish} onChange={e => setWish(e.target.value)} placeholder="写下一句祝福"/></label>
           <h3>画质 <output ref={meter} aria-live="off">测量帧率中…</output></h3>
