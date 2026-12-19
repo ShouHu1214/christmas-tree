@@ -1,9 +1,11 @@
-import { useState, useRef, useLayoutEffect, type ComponentRef } from 'react'
+import { useState, useRef, useLayoutEffect, useSyncExternalStore, type ComponentRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Background, SceneProps } from './settings'
 import { ShapeContext, useShapeTransition } from './shape'
+import type { ThemeId } from './themes'
+import { ThemeContext, useThemeTransition } from './TreeTheme'
 import { Sky } from './Sky'
 import { TopStar } from './Star'
 import { Foliage } from './Foliage'
@@ -85,43 +87,64 @@ function View({ reset, motion, sceneState, onReady, quality, active, adjust, met
     onStart={() => { busy.current = true }} onEnd={() => { busy.current = false }} />
 }
 
-export default function Scene({background, ...props}: SceneProps & { background: Background }) {
+function watchViewport(update: () => void) {
+  window.addEventListener('resize', update)
+  return () => window.removeEventListener('resize', update)
+}
+
+export default function Scene({background, theme, ...props}: SceneProps & { background: Background; theme: ThemeId }) {
   const { quality, active, automatic, onSlow } = props
   const [cut, setCut] = useState(0)
-  const maxDpr = Math.min(window.devicePixelRatio || 1, quality.dpr)
-  const minDpr = Math.min(maxDpr,quality.bloom ? 1.35 : 1)
+  const [economy, setEconomy] = useState(false)
+  // Supersample small, low-DPI crystal views in the existing canvas. The
+  // pixel budget only limits extra samples, never the native resolution.
+  const maxDpr = useSyncExternalStore(watchViewport, () => {
+    const native = window.devicePixelRatio || 1
+    const boost = theme === 'crystal' ? Math.min(1.5, Math.sqrt(1_500_000 / (window.innerWidth * window.innerHeight))) : 0
+    return Math.min(quality.dpr, Math.max(native, boost))
+  })
+  const minDpr = Math.min(window.devicePixelRatio || 1, quality.bloom ? 1.35 : 1)
   const ratio = automatic ? Math.max(minDpr, maxDpr - cut) : maxDpr
   const recovery = useRef(0)
   function adjust(fps: number) {
     if (!automatic) return
+    // Trim decorative effects before trading away resolution. A severe
+    // slowdown still gets the normal resolution adjustment immediately.
+    if (fps < 39 && theme !== 'classic' && !economy) {
+      setEconomy(true)
+      recovery.current = 0
+      if (fps >= 30) return
+    }
     if (fps < 35 && ratio > minDpr) {
       setCut(Math.min(maxDpr - minDpr, cut + .2))
     } else if (fps < 30) {
       onSlow()
     }
     recovery.current = fps > 54 ? recovery.current + 1 : 0
-    if (recovery.current >= 2 && cut > 0) {
+    if (recovery.current >= 2) {
       recovery.current = 0
-      setCut(Math.max(0,cut-.1))
+      if (cut > 0) setCut(Math.max(0,cut-.1))
+      else if (economy) setEconomy(false)
     }
   }
   return <Canvas camera={{ position: [0, 5, 55], fov: 45 }} frameloop={active ? 'always' : 'never'}
     dpr={ratio} gl={{ alpha: true, antialias: false, toneMapping: THREE.ReinhardToneMapping }}>
     <View {...props} adjust={adjust} />
-    <Tree {...props}/>
+    <Tree theme={theme} economy={automatic && economy} background={background} {...props}/>
     <Sky background={background} quality={quality}/>
   </Canvas>
 }
 
-function Tree(props: SceneProps) {
+function Tree({theme,background,economy,...props}: SceneProps & {theme: ThemeId; background: Background; economy: boolean}) {
+  const colors = useThemeTransition(theme, props.quality, economy)
   const { sceneState, quality } = props
   const shape = useShapeTransition(sceneState, props.notify, props.reset)
-  return <ShapeContext.Provider value={shape}>
-    <Foliage state={sceneState} quality={quality} />
+  return <ThemeContext.Provider value={colors}><ShapeContext.Provider value={shape}>
+    <Foliage state={sceneState} quality={quality} background={background} economy={economy} />
     <PhotoOrnaments {...props} />
     <Decorations quality={quality} state={sceneState} />
     <LargeGifts state={sceneState} />
     <FairyLights quality={quality} state={sceneState} />
     <TopStar state={sceneState} />
-  </ShapeContext.Provider>
+  </ShapeContext.Provider></ThemeContext.Provider>
 }

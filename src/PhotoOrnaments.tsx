@@ -1,3 +1,4 @@
+import { useTreeTheme } from './TreeTheme'
 import { samplePattern, ShapeContext } from './shape'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -80,6 +81,7 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
     return texture
   }, [])
   useEffect(() => () => stars.dispose(), [stars])
+  const theme = useTreeTheme()
   const motion = useMemo(() => ({ time: {value:0}, formed:{value:1} }), [])
   useFrame(({clock}, delta) => {
     motion.time.value = clock.elapsedTime
@@ -89,26 +91,38 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
 
   // Cards are opaque. A second, transparent batch draws just the unoccupied
   // slots, so the halos never write rectangular holes into the depth buffer.
-  const imported = atlas?.photos === photos ? Math.min(capacity, atlas.total) : 0
+  // Reserve the incoming slots while the new atlas decodes. Appending
+  // photos can keep the previous cards visible without reviving deleted ones.
+  const ready = atlas?.photos === photos
+  const appending = atlas && photos.length > atlas.photos.length &&
+    atlas.photos.every((photo,i) => photo.id === photos[i].id)
+  const cards = atlas && (ready || appending) ? Math.min(capacity, atlas.total) : 0
+  const imported = ready ? cards : Math.min(capacity, photos.length)
   const count = Math.max(imported, dense ? hangingSpots.length : 12)
   const layoutKey = [imported, count, dense].join('-')
   const uniforms = {
-    ...motion, shapeAmount, pattern, progress, figureMix, turn,
+    ...theme, ...motion, shapeAmount, pattern, progress, figureMix, turn,
     imported: {value:imported}, count: {value:count},
     scale: {value:dense ? 1.1 : 1.75*Math.min(1, Math.sqrt(32/count))},
   }
   return <>
-    {atlas && imported > 0 && <instancedMesh key={atlas.texture.uuid + layoutKey} args={[undefined, undefined, imported]} frustumCulled={false}>
+    {atlas && cards > 0 && <instancedMesh key={atlas.texture.uuid + layoutKey} args={[undefined, undefined, cards]} frustumCulled={false}>
       <planeGeometry args={[1,1.16]}/>
       <shaderMaterial side={THREE.DoubleSide} uniforms={{...uniforms, starLayer:{value:0}, sheet:{value:atlas.texture}, cols:{value:atlas.side}}}
         vertexShader={ornamentVertex}
         fragmentShader={`
           uniform sampler2D sheet; uniform float cols;
-          varying vec2 coord; varying float tile, light;
+          uniform vec3 tFrame;
+          varying vec2 coord; varying float light; flat varying int tile;
           void main() {
             vec2 local = vec2(gl_FrontFacing ? coord.x : 1.-coord.x, 1.-coord.y);
-            vec2 cell = vec2(mod(tile,cols),floor(tile/cols));
-            gl_FragColor = texture2D(sheet, (cell + .01 + local * .98) / cols);
+            int side=int(cols);
+            vec2 cell=vec2(tile%side,tile/side);
+            vec2 uv=.01+local*.98;
+            gl_FragColor = texture2D(sheet, (cell+uv)/cols);
+            // Match the atlas inset. Only recolour the paper outside the image.
+            if(uv.x<.064 || uv.x>.936 || uv.y<.052 || uv.y>.812)
+              gl_FragColor.rgb=tFrame;
             gl_FragColor.rgb*=light*light;
             #include <colorspace_fragment>
           }`}/>
@@ -120,13 +134,20 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
         vertexShader={ornamentVertex}
         fragmentShader={`
           uniform sampler2D starStrip;
-          varying vec2 coord; varying float tile, light;
+          uniform vec3 tStars[5];
+          uniform vec4 tFinish,tParticles;
+          varying vec2 coord; varying float light; flat varying int tile;
           void main() {
-            float cell=mod(tile,${starCount}.);
-            vec2 uv=vec2((cell+.005+.99*coord.x)/${starCount}.,1.-coord.y);
+            int cell=tile%${starCount};
+            vec2 uv=vec2((float(cell)+.005+.99*coord.x)/${starCount}.,1.-coord.y);
             gl_FragColor=texture2D(starStrip,uv);
-            gl_FragColor.rgb*=light;
-            gl_FragColor.a*=min(1.,light);
+            vec3 base=gl_FragColor.rgb;
+            float white=min(base.r,min(base.g,base.b));
+            float level=max(base.r,max(base.g,base.b));
+            vec3 dye=tStars[cell]*(level-white)+white;
+            gl_FragColor.rgb=mix(base,dye,tFinish.w)*light;
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,min(gl_FragColor.rgb,vec3(1.,.9,.58)),tParticles.x);
+            gl_FragColor.a*=min(1.,light)*(1.-.18*tParticles.x-.10*tParticles.y);
             #include <colorspace_fragment>
           }`}/>
     </instancedMesh>}
@@ -134,8 +155,8 @@ export function PhotoOrnaments({ photos, quality, sceneState, notify, dense }: S
 }
 
 const ornamentVertex = `
-  varying vec2 coord; varying float tile, light;
-  uniform float time, formed, scale, count, shapeAmount, imported, starLayer;
+  varying vec2 coord; varying float light; flat varying int tile;
+  uniform float time, formed, scale, count, shapeAmount, imported, starLayer, tMotion;
   const vec2 spots[${hangingSpots.length}]=vec2[](
     ${hangingSpots.map(([h,a])=>'vec2('+h+','+a+')').join(',')}
   );
@@ -143,8 +164,11 @@ const ornamentVertex = `
   mat2 rotation(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
   float random(float i) { return fract(sin(i*45.764)*43758.5453); }
   void main(){
-    float i=float(gl_InstanceID)+starLayer*imported;
-    tile=i; coord=uv;
+    // Instance IDs must be flat. Interpolation can turn 5 into 4.999999,
+    // selecting another tint or crossing a row boundary in the photo atlas.
+    tile=gl_InstanceID+int(starLayer*imported);
+    float i=float(tile);
+    coord=uv;
     vec2 spot=count<=${hangingSpots.length}. ? spots[int(i)] : vec2((i+.3)/count,i*2.4+.18);
     float y=7.-spot.x*17.5;
     float r=(11.-y)*.409+.65;
@@ -153,11 +177,11 @@ const ornamentVertex = `
     vec3 scatter=vec3(random(i+1.),random(i+32.),random(i+61.));
     scatter=(scatter-.5)*vec3(32.,26.,30.);
     float phase=i*2.73;
-    float sparkle=.5+.5*sin(phase+time*(1.6+.8*random(i+5.)));
+    float sparkle=.5+.5*tMotion*sin(phase+time*(1.6+.8*random(i+5.)));
     vec4 mv=modelViewMatrix*vec4(mix(scatter,base,formed),1.);
     if(starLayer>.5) {
       float width=mix(3.4,1.54+.6*scale,formed)*(.79+.23*random(i+13.)+.13*sparkle);
-      mv.xy+=rotation(.18*sin(phase+time*.7))*position.xy*width;
+      mv.xy+=rotation(.18*tMotion*sin(phase+time*.7))*position.xy*width;
     } else {
       vec3 p=position*mix(2.35,scale,formed);
       p.xy=rotation(sin(i*19.)*.24+.045*sin(time+i))*p.xy;

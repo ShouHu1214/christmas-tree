@@ -45,6 +45,15 @@
   clip-path:polygon(50% 0,60% 37%,100% 50%,60% 62%,50% 100%,40% 62%,0 50%,40% 37%);
 }
 .photoFocus.returning { animation:retreatPhoto .43s cubic-bezier(.5,.04,.71,.43) forwards }
+.photoFocus.themed .keepsake:not(.starPreview) {
+  background:conic-gradient(from 20deg,var(--pearl),var(--edge) 14%,white 32%,var(--edge) 48%,var(--pearl) 70%,var(--edge) 86%,var(--pearl));
+  box-shadow:0 0 3px var(--pearl),0 0 20px var(--edge),0 17px 54px #0318117d
+}
+.photoFocus.themed .keepsake img,.photoFocus.themed .keepsake::before { border-color:var(--edge) }
+.photoFocus.themed .keepsake::before { box-shadow:0 0 6px var(--edge) }
+.photoFocus.themed .keepsake::after { border-left-color:var(--edge); border-right-color:var(--pearl) }
+.photoFocus.themed .goldDust i { background:var(--pearl); box-shadow:0 0 5px 1px var(--edge) }
+.photoFocus.themed .goldDust i:nth-child(5n+1) { background:linear-gradient(var(--edge),white 45% 56%,var(--edge)) }
 @keyframes collectPhoto {
   0% { opacity:0; transform:translate(-18%,28%) rotateY(-48deg) rotate(-14deg) scale(.05) }
   28% { opacity:1 }

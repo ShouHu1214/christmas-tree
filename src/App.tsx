@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { themes, themeIds, readTheme, type ThemeId } from './themes'
 import { Backdrop } from './Backdrop'
 import { backgrounds, levels, preference, recommended, type Level, type TreeState } from './settings'
 import { PhotoFocus } from './PhotoFocus'
@@ -54,6 +55,7 @@ export default function GrandTreeApp() {
   const [title, setTitle] = useState(() => preference('title', 'Merry Christmas'))
   const [wish, setWish] = useState(() => preference('wish', '愿所有美好，如约而至'))
   const [dense, setDense] = useState(() => preference('dense', 'false') === 'true')
+  const [theme, setTheme] = useState<ThemeId>(() => readTheme(preference('theme','classic')))
   const [background, setBackground] = useState(() => {
     const saved = preference('background', '')
     return (backgrounds.find(([id]) => id === saved) ?? backgrounds[0])[0]
@@ -135,11 +137,12 @@ export default function GrandTreeApp() {
       localStorage.setItem('noel:title', title)
       localStorage.setItem('noel:wish', wish)
       localStorage.setItem('noel:quality', mode)
+      localStorage.setItem('noel:theme', theme)
       localStorage.setItem('noel:background', background)
       localStorage.setItem('noel:dense', String(dense))
       localStorage.setItem('noel:gestures', JSON.stringify({ version: 2, ...actions }))
     } catch { notify('浏览器禁用了本地存储，本次设置仅临时生效') }
-  }, [title, wish, mode, dense, background, actions, notify])
+  }, [title, wish, mode, dense, background, theme, actions, notify])
   function openPanel(next: typeof panel) {
     cancelTouch()
     release()
@@ -218,7 +221,7 @@ export default function GrandTreeApp() {
       }}>
       <SceneBoundary>
         <Suspense fallback={null}>
-          <Scene background={background} automatic={mode === 'auto'} active={active} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
+          <Scene theme={theme} background={background} automatic={mode === 'auto'} active={active} {...{ meter, dense, sceneState, reset, quality, motion, onSlow, onReady, notify }} photos={album.photos} />
         </Suspense>
         {!ready && <Loading/>}
       </SceneBoundary>
@@ -268,6 +271,13 @@ export default function GrandTreeApp() {
               <button key={id} className={id} aria-pressed={background === id}
                 onClick={() => setBackground(id)}>{name}</button>)}
           </div>
+          <h3 id="theme-title">圣诞树主题 <span>{themes[theme].name}</span></h3>
+          <div className="themes" role="group" aria-labelledby="theme-title">
+            {themeIds.map(id => <button key={id} aria-pressed={id === theme}
+              onClick={() => setTheme(id)} title={themes[id].name}>
+              <i aria-hidden="true" className={id}/>{themes[id].label}
+            </button>)}
+          </div>
           <label>标题<input maxLength={24} value={title} onChange={e => setTitle(e.target.value)} placeholder="Merry Christmas"/></label>
           <label>祝福语<input maxLength={36} value={wish} onChange={e => setWish(e.target.value)} placeholder="写下一句祝福"/></label>
           <h3>画质 <output ref={meter} aria-live="off">测量帧率中…</output></h3>
@@ -296,6 +306,6 @@ export default function GrandTreeApp() {
         {message && <div className="inline" role="status">{message}</div>}
       </div>}
     </dialog>
-    {focus && <PhotoFocus key={focus.key} focus={focus}/>}
+    {focus && <PhotoFocus key={focus.key} focus={focus} theme={theme}/>}
   </main>
 }

@@ -9,8 +9,12 @@ const palette = [
 ]
 export const starCount = palette.length
 
-function paintStar(ctx: CanvasRenderingContext2D, index: number) {
-  const [colour, pale, shade] = palette[index % starCount]
+function paintStar(ctx: CanvasRenderingContext2D, index: number, tint?: string) {
+  const [original, highlight, shadow] = palette[index % starCount]
+  const colour = tint ?? original
+  const pale = tint ? '#fffdf8' : highlight
+  const shade = tint ? tint.replace(/[0-9a-f]{2}/gi, hex =>
+    Math.round(parseInt(hex,16)*.63).toString(16).padStart(2,'0')) : shadow
   const glow = ctx.createRadialGradient(0,0,0,0,0,1)
   glow.addColorStop(0, pale)
   glow.addColorStop(.19, colour+'ea')
@@ -75,7 +79,7 @@ function paintStar(ctx: CanvasRenderingContext2D, index: number) {
 
 // The whole strip is baked once per scene. A single, higher resolution
 // tile is only needed when the user brings a star forward.
-export function starCanvas(selected?: number) {
+export function starCanvas(selected?: number, tint?: string) {
   const canvas = document.createElement('canvas')
   const size = selected === undefined ? 256 : 768
   const count = selected === undefined ? starCount : 1
@@ -84,7 +88,7 @@ export function starCanvas(selected?: number) {
   const ctx = canvas.getContext('2d')!
   for (let i=0; i<count; i++) {
     ctx.setTransform(size/2,0,0,size/2,(i+.5)*size,size/2)
-    paintStar(ctx,selected ?? i)
+    paintStar(ctx,selected ?? i,tint)
   }
   return canvas
 }

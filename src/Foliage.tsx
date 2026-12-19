@@ -1,10 +1,14 @@
+import { TreeParticles } from './TreeParticles'
+import { useTreeTheme } from './TreeTheme'
 import { samplePattern, ShapeContext } from './shape'
 import { useContext, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { TreeState, Quality } from './settings'
+import type { TreeState, Quality, Background } from './settings'
 import { height, radius, randomSeries, TAU } from './layout'
 
+
+const tiers = 12
 
 function branches(count: number) {
   const rand = randomSeries(4242)
@@ -15,8 +19,8 @@ function branches(count: number) {
   // Build a whorl at each level, then distribute sprays along its branches.
   // Outer shoots turn upwards and get the most light.
   for (let i = 0; i < count; ++i) {
-    const row = Math.min(11, Math.floor(12 * Math.pow(rand(), .64)))
-    const h = (row + 1) / 12
+    const row = Math.min(tiers-1, Math.floor(tiers * Math.pow(rand(), .64)))
+    const h = (row + 1) / tiers
     const lobes = 7 + row
     const azimuth = Math.floor(rand() * lobes) * TAU / lobes + row * 2.4
     const spread = rand() * 2 - 1
@@ -52,32 +56,41 @@ function branches(count: number) {
       light[j+k] = light[j+k-3]
     }
   }
-  return {roots, tips, cloud, light}
+  // The geometry owns the attributes so Three can still find and free
+  // their GPU buffers when a quality change disposes of this geometry.
+  const attributes = {
+    position: new THREE.BufferAttribute(roots,3),
+    shoot: new THREE.BufferAttribute(tips,3,true),
+    away: new THREE.BufferAttribute(cloud,3),
+    light: new THREE.BufferAttribute(light,3,true),
+  }
+  return {roots, tips, light, attributes}
 }
 
-export function Foliage({ state, quality }: { state: TreeState; quality: Quality }) {
+export function Foliage({ state, quality, background, economy }: {
+  state: TreeState; quality: Quality; background: Background; economy: boolean
+}) {
   const { shapeAmount, pattern, progress, figureMix, turn } = useContext(ShapeContext)
+  const theme = useTreeTheme()
   const uniforms = useMemo(() => ({
+    ...theme,
     shapeAmount, pattern, progress, figureMix, turn, time: {value:0}, formed: {value:0}, width: {value:1}, pixel: {value:1}
-  }), [shapeAmount, pattern, progress, figureMix, turn])
-  const { roots, tips, cloud, light } = useMemo(() => branches(quality.foliage), [quality.foliage])
+  }), [theme, shapeAmount, pattern, progress, figureMix, turn])
+  const { roots, tips, light, attributes } = useMemo(() => branches(quality.foliage), [quality.foliage])
   useFrame(({ clock, gl, size }, dt) => {
     uniforms.time.value = clock.elapsedTime
     uniforms.pixel.value = 1 / (size.height * gl.getPixelRatio())
     uniforms.width.value = quality.needle
     uniforms.formed.value = THREE.MathUtils.damp(uniforms.formed.value, state === 'CHAOS' ? 0 : 1, 3.1, Math.min(dt,.1))
   })
-  return <mesh frustumCulled={false}>
-    <bufferGeometry key={quality.foliage}>
-      <bufferAttribute attach="attributes-position" args={[roots, 3]}/>
-      <bufferAttribute attach="attributes-shoot" args={[tips, 3, true]}/>
-      <bufferAttribute attach="attributes-away" args={[cloud, 3]}/>
-      <bufferAttribute attach="attributes-light" args={[light, 3, true]}/>
-    </bufferGeometry>
+  return <><mesh frustumCulled={false}>
+    <bufferGeometry key={quality.foliage} attributes={attributes}/>
     <shaderMaterial side={THREE.DoubleSide} uniforms={uniforms}
       vertexShader={`
         attribute vec3 shoot, away, light;
-        uniform float time, formed, width, pixel, shapeAmount;
+        uniform float time, formed, width, pixel, shapeAmount, tMotion, tPrism;
+        uniform vec3 tPine[4], tDust[4];
+        uniform vec4 tFinish,tParticles;
         ${samplePattern}
         varying vec3 tint;
         void main() {
@@ -99,7 +112,7 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
           float face=1.;
           float drift=smoothstep(.93,1.,light.b);
           if(shapeAmount>0.) {
-            shimmer=.5+.5*sin(time*(1.5+light.g*1.5)+phase);
+            shimmer=.5+tMotion*.5*sin(time*(1.5+light.g*1.5)+phase);
             int id=gl_VertexID/3;
             vec4 point=readPattern(id,0);
             vec4 material=readPattern(id,1);
@@ -114,10 +127,30 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
             targetTint=material.rgb*(.75+.34*shimmer+.11*corner.x);
             targetTint+=vec3(1.,.88,.63)*smoothstep(.93,1.,shimmer)*point.w*.56;
           }
+          // Neighbouring facets grow out along the same branch. Keep a
+          // non-zero radial vector even at the very tip of the tree.
+          float crystal=tParticles.y*(1.-shapeAmount);
+          vec3 branch=vec3(0.);
+          float shell=0., row=0.;
+          if(tParticles.y>0.) {
+            float h=(${height/2}. - root.y)/${height}.;
+            vec3 radial=vec3(root.x,.01,root.z);
+            float span=length(radial);
+            radial/=span;
+            branch=mat3(modelViewMatrix)*radial;
+            shell=smoothstep(.62,1.02,span/max(.35,${radius}.*h));
+            row=${TAU*tiers}*h;
+            float mid=1.-smoothstep(.73,1.01,span/(${radius}.*clamp(h,.05,1.)));
+            vec3 blade=radial*(.22+.40*light.g)-vec3(0.,.12+.35*mid,0.);
+            tip=mix(tip,blade,crystal*f*(.26+.42*mid));
+          }
           vec3 dir=mat3(modelViewMatrix)*tip;
           vec2 perp=normalize(vec2(-dir.y,dir.x)+vec2(.0001));
           float px=max(.001, -mv.z*pixel*.828);
           float w=max(px*1.25,width*(.66+light.g*.68));
+          // Fill subpixel gaps without thickening the scattered particles or figures.
+          float cover=max(px*1.84,max(.285,width*1.45)*(.91+.26*light.g));
+          w=mix(w,cover,crystal);
           w*=1.-.49*shapeAmount*figureMix;
           float speck=max(px*1.65, .028+.088*light.r);
           speck=mix(speck,max(px*2.05,.08+.105*shimmer),shapeAmount);
@@ -127,22 +160,77 @@ export function Foliage({ state, quality }: { state: TreeState; quality: Quality
           mv.xy+=perp*corner.y*mix(speck,w,needles);
           mv.xy+=vec2(perp.y,-perp.x)*speck*(corner.x-.5)*(1.-needles);
           gl_Position=projectionMatrix*mv;
+          vec3 sparks=mix(tDust[0],tDust[1],step(.62,light.g));
+          sparks*=.68+.28*wave*tMotion+.18*corner.x;
+          if(f==0. && shapeAmount==0.) {
+            tint=sparks;
+            return;
+          }
           float sun=light.r*light.r;
-          vec3 green=mix(vec3(.016,.135,.115),vec3(.12,.61,.37),sun);
-          green+=vec3(.18,.19,.14)*max(0.,light.g-.64);
-          green*=.56+corner.x*.8;
-          if(light.b>.964) green=mix(green,vec3(.69,.95,.82),.64*corner.x+.13);
-          vec3 sparks=mix(vec3(.18,.72,.55),vec3(1.,.82,.46),step(.62,light.g));
-          tint=mix(sparks*(.68+.28*wave+.18*corner.x),green,f);
-          // Keep each pine needle's original material. Only the bow and
-          // the ribbon catch a concentrated gold reflection.
+          vec3 pine=mix(tPine[0],tPine[1],min(1.,sun*2.));
+          pine=mix(pine,tPine[2],max(0.,sun*2.-1.));
+          pine+=vec3(.18,.19,.14)*max(0.,light.g-.64);
+          pine*=.56+corner.x*.8;
+          if(tParticles.x>0.) {
+            // Preserve warm shadow at the bases and roll the tips into cream.
+            float lit=clamp(.12+.7*sun+.18*light.g+.12*corner.x,0.,1.);
+            vec3 gold=mix(tPine[0],tPine[1],min(1.,lit*2.));
+            gold=mix(gold,tPine[2],max(0.,lit*2.-1.));
+            gold*=.71+.31*corner.x+.06*light.g;
+            float spark=smoothstep(.76,1.,light.b)*corner.x;
+            gold=mix(gold,tPine[3],spark*(.26+.74*tMotion*smoothstep(.58,.99,wave)));
+            pine=mix(pine,min(gold,tPine[3]),tParticles.x);
+          }
+          if(tParticles.y>0.) {
+            // Share the broad reflection and shadows across each tier.
+            // Only the brightest bevels get a narrow, view-dependent glint.
+            vec3 axis=dir*inversesqrt(max(dot(dir,dir),.0001));
+            float rim=1.-abs(branch.z);
+            float band=smoothstep(.35,.95,dot(branch,vec3(-.66,.2,.72)));
+            float cut=abs(dot(axis,vec3(-.49,.68,.54)));
+            float plane=.16*smoothstep(.52,.91,cut);
+            float silver=.19+.085*sun+.05*light.g+plane+.27*shell+.11*band+.17*corner.x+.21*corner.y;
+            float shine=smoothstep(.965,1.,cut)*tMotion;
+            vec3 glass=mix(tPine[0],tPine[1],smoothstep(.04,.7,silver));
+            glass=mix(glass,tPine[2],smoothstep(.62,1.,silver));
+            glass=mix(glass,tPine[3],min(1.,.75*shine+.31*corner.x));
+            float back=1.-smoothstep(-.58,.26,branch.z);
+            float tier=smoothstep(-.65,.78,sin(row-1.1+branch.x*1.8));
+            float shade=1.08-.42*(1.-shell)-.51*back-.26*tier;
+            glass=mix(vec3(.24,.30,.41),glass,clamp(shade,0.,1.));
+            vec3 edgeTint=vec3(-.085,.012,.05)*rim*rim;
+            if(tPrism>0.) {
+              vec3 spectrum=mix(vec3(-.13,.09,.15),vec3(.08,-.08,.18),
+                smoothstep(-.42,.38,axis.x));
+              edgeTint+=spectrum*smoothstep(.68,.93,light.g)*smoothstep(.55,.96,1.-abs(axis.z));
+            }
+            pine=mix(pine,min(glass+edgeTint*tPrism,tPine[3]),tParticles.y);
+          }
+          // The direction of each shoot acts as a stable, inexpensive reflection axis.
+          float reflection=max(0.,dot(dir,vec3(-.41,.36,.84))*1.2);
+          reflection*=reflection;
+          pine+=tPine[3]*tFinish.x*reflection*reflection*corner.x*tMotion;
+          pine=mix(pine,min(pine,tPine[3]),tParticles.x);
+          if(light.b>.964) pine=mix(pine,tPine[3],.64*corner.x+.13);
+          tint=mix(sparks,pine,f);
+          if(shapeAmount==0.) return;
           float lightLevel=face*depthLight(mv.xyz);
-          vec3 evergreen=green*lightLevel*(1.08+.4*shimmer);
-          evergreen+=vec3(.8,.62,.32)*drift*(.1+.9*shimmer);
-          vec3 trim=vec3(1.,.69,.22)*lightLevel*(.92+.24*corner.x);
-          tint=mix(tint,mix(evergreen,trim,ribbon),shapeAmount*figureMix);
+          vec3 evergreen=pine*lightLevel*(1.08+.4*shimmer);
+          evergreen+=tDust[2]*drift*(.1+.9*shimmer);
+          vec3 trim=tDust[3]*lightLevel*(.92+.24*corner.x);
+          vec3 figure=mix(evergreen,trim,ribbon);
+          // Bright needles need headroom on the illuminated faces of a figure.
+          float luminous=tParticles.x+tParticles.y;
+          if(luminous>0.) {
+            float peak=max(figure.r,max(figure.g,figure.b));
+            vec3 toned=figure/(1.+.7*max(0.,peak-.72));
+            figure=mix(figure,min(toned,tPine[3]),luminous);
+          }
+          tint=mix(tint,figure,shapeAmount*figureMix);
           tint=mix(tint,targetTint,textAmount);
         }`}
       fragmentShader={`varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}`}/>
   </mesh>
+    <TreeParticles {...{quality,background,economy,roots,tips,light}} formed={uniforms.formed} clockTime={uniforms.time}/>
+  </>
 }
