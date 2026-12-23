@@ -1,8 +1,8 @@
 // Build-time substitution keeps the cache specific to both this release and this path.
 const prefix = 'noel:' + self.registration.scope + ':'
-const version = prefix + "6c49a937d9c8b57b"
-const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-DUmPMbG7.js","assets/index-ThTQz7kr.css","assets/Scene-BeFx91Kz.js"]
-const optional = ["assets/vision.worker-DNyhhMnP.js","assets/vision_bundle-WOoBLUQl.js","vision/gesture_recognizer.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm"]
+const version = prefix + "b146a0a86a921d8d"
+const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-CU7tjrHJ.js","assets/index-CxZUPQaq.css","assets/Scene-Cmqex-l2.js"]
+const optional = ["assets/snow-waltz-Ddd0N8Ho.mp3","assets/vision.worker-DNyhhMnP.js","assets/vision_bundle-WOoBLUQl.js","vision/gesture_recognizer.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm"]
 const absolute = path => new URL(path, self.registration.scope).href
 const known = new Set([...core, ...optional].map(absolute))
 
@@ -36,6 +36,21 @@ self.addEventListener('message', event => {
   })())
 })
 
+// Media elements can ask for just the first two bytes or seek during a loop.
+// Store a complete song and answer those single-range reads offline too.
+async function audioRange(response, range) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range)
+  if (!match || (!match[1] && !match[2])) return response
+  const blob = await response.blob()
+  const start = match[1] ? Number(match[1]) : Math.max(0, blob.size - Number(match[2]))
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), blob.size - 1) : blob.size - 1
+  if (start > end) return new Response(null, {status:416, headers:{'Content-Range':'bytes */' + blob.size}})
+  return new Response(blob.slice(start, end + 1), {status:206, headers:{
+    'Accept-Ranges':'bytes', 'Content-Type':'audio/mpeg', 'Content-Length':String(end - start + 1),
+    'Content-Range':'bytes ' + start + '-' + end + '/' + blob.size
+  }})
+}
+
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return
   const request = new URL(event.request.url)
@@ -55,7 +70,10 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(version)
     const cached = await cache.match(key)
-    if (cached) return cached
+    if (cached) {
+      const range = event.request.headers.get('Range')
+      return range && key.endsWith('.mp3') ? audioRange(cached, range) : cached
+    }
     const response = await fetch(event.request)
     if (response.ok && response.status === 200) {
       try { await cache.put(key, response.clone()) } catch { /* Quota can be limited on mobile. */ }
