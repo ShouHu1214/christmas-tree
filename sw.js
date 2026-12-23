@@ -2,7 +2,7 @@
 const prefix = 'noel:' + self.registration.scope + ':'
 const version = prefix + __RELEASE__
 const core = __CORE__
-const optional = __VISION__
+const optional = __OPTIONAL__
 const absolute = path => new URL(path, self.registration.scope).href
 const known = new Set([...core, ...optional].map(absolute))
 
@@ -36,6 +36,21 @@ self.addEventListener('message', event => {
   })())
 })
 
+// Media elements can ask for just the first two bytes or seek during a loop.
+// Store a complete song and answer those single-range reads offline too.
+async function audioRange(response, range) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range)
+  if (!match || (!match[1] && !match[2])) return response
+  const blob = await response.blob()
+  const start = match[1] ? Number(match[1]) : Math.max(0, blob.size - Number(match[2]))
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), blob.size - 1) : blob.size - 1
+  if (start > end) return new Response(null, {status:416, headers:{'Content-Range':'bytes */' + blob.size}})
+  return new Response(blob.slice(start, end + 1), {status:206, headers:{
+    'Accept-Ranges':'bytes', 'Content-Type':'audio/mpeg', 'Content-Length':String(end - start + 1),
+    'Content-Range':'bytes ' + start + '-' + end + '/' + blob.size
+  }})
+}
+
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return
   const request = new URL(event.request.url)
@@ -55,7 +70,10 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(version)
     const cached = await cache.match(key)
-    if (cached) return cached
+    if (cached) {
+      const range = event.request.headers.get('Range')
+      return range && key.endsWith('.mp3') ? audioRange(cached, range) : cached
+    }
     const response = await fetch(event.request)
     if (response.ok && response.status === 200) {
       try { await cache.put(key, response.clone()) } catch { /* Quota can be limited on mobile. */ }

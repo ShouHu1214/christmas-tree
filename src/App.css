@@ -86,6 +86,22 @@ input[type=text],input:not([type]) { display:block; width:100%; margin-top:8px; 
 @media (max-width:370px) { nav button,nav .primary { padding:0 9px } .brand span {letter-spacing:.04em} }
 .upload { position:relative; overflow:hidden; width:100%; min-height:50px; margin:4px 0 }
 .upload input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.musicToggle[aria-pressed=true] { color:#082925; background:var(--gold); border-color:var(--gold) }
+.musicToggle[aria-pressed=true] svg,.track svg { stroke-width:2.5 }
+.music { color:var(--gold); margin-bottom:13px }
+.music h3 { margin:0 0 8px }
+.music small { margin-right:auto; color:#bad1c6; font-size:12px; font-weight:400 }
+.music h3 small { float:right }
+.musicLine,.musicLevel { display:flex; align-items:center; gap:12px; min-height:44px }
+.musicLine { padding:2px 10px 2px 4px; gap:4px; border:1px solid var(--line); background:#041f1c; border-radius:13px }
+.track { flex:1; min-width:0; padding:0 6px; justify-content:flex-start; color:#fff4d8 }
+.track svg { width:32px; height:32px; padding:7px; border-radius:50%; background:#ffdf9d1a; color:var(--gold) }
+.track span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.music .upload { width:auto; flex:none; min-height:44px; margin:0; padding:0 2px; gap:4px; font-size:13px }
+.musicLevel { padding:0 4px }
+.musicLevel input { min-width:0; flex:1; margin:0; height:44px; cursor:pointer; accent-color:var(--gold) }
+.musicLevel button { padding:0 4px; font-size:13px }
+@media (max-width:355px) { .brand span { display:none } .actions { gap:6px } }
 .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
 .grid div { position:relative; aspect-ratio:1 }
 .grid img { width:100%; height:100%; object-fit:cover; border-radius:10px; position:absolute }

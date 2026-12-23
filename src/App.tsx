@@ -5,6 +5,7 @@ import { backgrounds, levels, preference, recommended, type Level, type TreeStat
 import { PhotoFocus } from './PhotoFocus'
 import { usePhotoFocus } from './usePhotoFocus'
 import { useRecordMode } from './useRecordMode'
+import { useMusic } from './music'
 import { Camera } from './Camera'
 import { GesturePanel } from './GesturePanel'
 import { readBindings, type Action } from './gestureActions'
@@ -78,6 +79,8 @@ export default function GrandTreeApp() {
     toast.current = window.setTimeout(() => setMessage(''), 4200)
   }, [])
   const album = useAlbum(notify)
+  const music = useMusic(active, notify)
+  const musicAction = music.playing ? '暂停背景音乐' : '播放背景音乐'
   const { focus, show, release } = usePhotoFocus(album.photos, active)
   const onPhoto = useCallback((holding: boolean) => {
     if (!holding) release('hand')
@@ -229,6 +232,10 @@ export default function GrandTreeApp() {
     <header aria-hidden={recordMode}>
       <div className="brand"><Icon name="tree" size={26}/><span>圣诞记忆</span></div>
       <div className="actions">
+        <button className="round musicToggle" aria-label={musicAction} title={musicAction}
+          aria-pressed={music.playing} disabled={music.busy && !music.playing} onClick={music.toggle}>
+          <Icon name={music.playing ? 'pause' : 'music'}/>
+        </button>
         <Camera {...{enabled,setEnabled,motion,active,notify,actions,onGesture,onPhoto}}/>
         <button className="round" aria-label="设置" onClick={() => openPanel('settings')}><Icon name="tune"/></button>
       </div>
@@ -278,6 +285,31 @@ export default function GrandTreeApp() {
               <i aria-hidden="true" className={id}/>{themes[id].label}
             </button>)}
           </div>
+          <section className="music" aria-labelledby="music-heading">
+            <h3 id="music-heading">背景音乐 <small>单曲循环 · 仅存本机</small></h3>
+            <div className="musicLine">
+              <button className="track" onClick={music.toggle} disabled={music.busy && !music.playing}
+                aria-label={music.playing ? '暂停曲目' : '播放曲目'}>
+                <Icon name={music.playing ? 'pause' : 'play'} size={19}/>
+                <span title={music.name || '雪夜圆舞曲'}>{music.name || '雪夜圆舞曲'}</span>
+              </button>
+              <label className="upload">
+                <Icon name="plus" size={16}/>{music.busy ? '读取中' : music.name ? '换一首' : '导入音乐'}
+                <input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" disabled={music.busy}
+                  onChange={event => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void music.change(file)
+                  }}/>
+              </label>
+            </div>
+            <div className="musicLevel">
+              <Icon name="speaker" size={18}/>
+              {music.adjustable ? <input aria-label="音乐音量" type="range" min="0" max="100" defaultValue={Math.round(music.level*100)}
+                onChange={event => music.volume(event.target.valueAsNumber/100)}/> : <small>请用设备音量键调节</small>}
+              {music.name && <button disabled={music.busy} onClick={() => void music.change(null)}>恢复内置</button>}
+            </div>
+          </section>
           <label>标题<input maxLength={24} value={title} onChange={e => setTitle(e.target.value)} placeholder="Merry Christmas"/></label>
           <label>祝福语<input maxLength={36} value={wish} onChange={e => setWish(e.target.value)} placeholder="写下一句祝福"/></label>
           <h3>画质 <output ref={meter} aria-live="off">测量帧率中…</output></h3>
