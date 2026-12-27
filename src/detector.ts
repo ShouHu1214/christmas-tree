@@ -1,7 +1,7 @@
-import { loadModel, type Detector, type HandResult, type Tasks } from './handModel'
+import { loadModel, type Detector, type HandFiles, type HandResult, type Tasks } from './handModel'
 
 // Only one frame can be outstanding. Transferring its buffer avoids a pixel copy.
-function threaded(source: string, signal: AbortSignal) {
+function threaded(files: HandFiles, signal: AbortSignal) {
   const worker = new Worker(new URL('./vision.worker.ts', import.meta.url))
   let cancel: (() => void) | undefined
   function close() {
@@ -12,7 +12,7 @@ function threaded(source: string, signal: AbortSignal) {
   signal.addEventListener('abort', close)
   function send(image?: ImageData, time?: number) {
     return new Promise<HandResult>((resolve, reject) => {
-      const timer = setTimeout(() => finish(), image ? 2200 : 25000)
+      const timer = setTimeout(() => finish(), image ? 2200 : 12000)
       function finish(result?: HandResult) {
         cancel = undefined
         clearTimeout(timer)
@@ -23,7 +23,7 @@ function threaded(source: string, signal: AbortSignal) {
       worker.onerror = worker.onmessageerror = () => finish()
       worker.onmessage = ({ data }) => finish(data.failed ? undefined : data)
       if (image) worker.postMessage({image, time}, [image.data.buffer])
-      else worker.postMessage({source})
+      else worker.postMessage({files})
     })
   }
   return {ready: send(), send, close}
@@ -31,7 +31,7 @@ function threaded(source: string, signal: AbortSignal) {
 
 // Older WebViews and Safari may lack WebGL in workers. Keep the original
 // local recognition path for them and for devices requiring video input.
-export async function makeDetector(tasks: Tasks, source: string, signal: AbortSignal): Promise<Detector> {
+export async function makeDetector(tasks: Tasks, files: HandFiles, signal: AbortSignal, status: (s: string) => void): Promise<Detector> {
   let worker: ReturnType<typeof threaded> | undefined
   let local: Awaited<ReturnType<typeof loadModel>> | undefined
   function close() {
@@ -42,13 +42,16 @@ export async function makeDetector(tasks: Tasks, source: string, signal: AbortSi
   }
   if (import.meta.env.PROD && typeof OffscreenCanvas !== 'undefined' && !signal.aborted) {
     try {
-      worker = threaded(source,signal)
+      worker = threaded(files,signal)
       await worker.ready
     } catch { close() }
   }
   async function fallback() {
     if (signal.aborted) throw Error('Cancelled')
-    if (!local) local = await loadModel(tasks, source)
+    if (!local) {
+      status('启动兼容模式…')
+      local = await loadModel(tasks, files)
+    }
     if (signal.aborted) { close(); throw Error('Cancelled') }
     return local
   }

@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
+import { gzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 const text = name => readFileSync('dist/' + name, 'utf8')
 const worker = text('sw.js')
@@ -50,4 +51,17 @@ for (const icon of manifest.icons) {
 assert.ok(!/(src|href)="(https?:|\/)/.test(text('index.html')))
 const model = readFileSync('dist/vision/gesture_recognizer.task')
 assert.equal(createHash('sha256').update(model).digest('hex'), '97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482')
+const entry = text(assets.find(f=>/^assets\/index-.*\.js$/.test(f)))
+for (const file of assets.filter(f=>/\.(task|wasm)$/.test(f))) {
+  const bytes = readFileSync('dist/' + file)
+  const packed = gzipSync(bytes, {level:9})
+  const step = 512 * 1024
+  for (let i = 0; i < packed.length; i += step) {
+    const slice = packed.subarray(i, i + step)
+    const id = createHash('sha256').update(slice).digest('hex')
+    assert.ok(entry.includes(id), 'Missing part in app manifest for ' + file)
+    assert.deepEqual(readFileSync('dist/hand/' + id + '.bin'), slice)
+  }
+}
+console.log('Verified compressed gesture packs for both SIMD and compatibility mode.')
 console.log('Verified offline assets, relative URLs, icon dimensions and gesture model hash.')

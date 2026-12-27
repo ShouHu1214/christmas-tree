@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { gestureAssets } from './handAssets'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -12,7 +13,9 @@ createRoot(document.getElementById('root')!).render(
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const warm = async () => {
     const registration = await navigator.serviceWorker.ready
-    registration.active?.postMessage('warm')
+    registration.active?.postMessage('warm-parts')
+    // Reuse the same pending download when the camera is opened during warmup.
+    void gestureAssets().catch(() => {})
   }
   if (navigator.serviceWorker.controller) {
     navigator.serviceWorker.addEventListener('controllerchange', warm)

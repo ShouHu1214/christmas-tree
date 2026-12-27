@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Detector } from './handModel'
 import { makeDetector } from './detector'
+import { gestureAssets } from './handAssets'
 import { trackHands } from './handFrames'
 import { Icon } from './Icon'
 import type { Motion } from './settings'
@@ -17,7 +18,6 @@ interface Props {
   notify: (message: string) => void
 }
 
-const source = new URL(import.meta.env.BASE_URL + 'vision/', document.baseURI).href
 const stop = (stream?: MediaStream) => stream?.getTracks().forEach(track => track.stop())
 
 export function Camera({ active, motion, actions, onGesture, notify, enabled, setEnabled, onPhoto }: Props) {
@@ -94,22 +94,28 @@ export function Camera({ active, motion, actions, onGesture, notify, enabled, se
         await player.play()
       } catch { fail('相机未获授权或不可用'); return }
       if (closed) return
-      setStatus('加载手势模型…')
-      timer = window.setTimeout(() => {
-        setStatus('加载较慢，可先触控')
-        timer = window.setTimeout(() => fail('手势模型加载超时'), 55000)
-      }, 6000)
+      let starting = false
       try {
-        const tasks = await import('@mediapipe/tasks-vision')
+        const { tasks, files } = await gestureAssets(value => {
+          clearTimeout(timer)
+          setStatus(value)
+          timer = window.setTimeout(() => fail('手势下载停滞，请检查网络后重开手势'), 65000)
+        }, controller.signal)
         if (closed) return
-        const instance = await makeDetector(tasks, source, controller.signal)
+        clearTimeout(timer)
+        starting = true
+        setStatus('启动手势识别…')
+        timer = window.setTimeout(() => fail('识别引擎启动超时，请重开手势'), 40000)
+        const instance = await makeDetector(tasks, files, controller.signal, setStatus)
         if (closed) { instance.close(); return }
         model = instance
         clearTimeout(timer)
         stopTracking = trackHands({
           player, overlay, vision: tasks, model, motion, bindings, onGesture, onPhoto, status: setStatus, fail
         })
-      } catch { fail('手势资源未加载，请联网后重试') }
+      } catch {
+        fail(starting ? '识别引擎启动失败，请尝试系统浏览器或 Chrome' : '手势资源下载失败，请联网后重开手势')
+      }
     }
     void start()
     return release

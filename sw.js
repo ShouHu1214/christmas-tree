@@ -17,18 +17,35 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys()
-    await Promise.all(keys.filter(key => key.startsWith(prefix) && key !== version).map(key => caches.delete(key)))
+    const old = keys.filter(key => key.startsWith(prefix) && key !== version)
+    // Keep already downloaded gesture binaries across the transition to parts.
+    // The page checks each hash before use. Storage pressure must not block activation.
+    if (old.length) {
+      const binaries = optional.filter(file => /\.(task|wasm)$/.test(file))
+      await Promise.allSettled(binaries.map(async file => {
+        const hands = await caches.open('noel-hands:' + self.registration.scope)
+        const url = absolute(file)
+        if (await hands.match(url)) return
+        for (const key of old) {
+          const previous = await (await caches.open(key)).match(url)
+          if (previous) { await hands.put(url, previous); return }
+        }
+      }))
+    }
+    await Promise.all(old.map(key => caches.delete(key)))
     await self.clients.claim()
   })())
 })
 
 // Do not hold up installation of the tree for the much larger hand model.
 self.addEventListener('message', event => {
-  if (event.data !== 'warm') return
+  if (event.data !== 'warm-parts' && event.data !== 'warm') return
   event.waitUntil((async () => {
     const cache = await caches.open(version)
     const simd = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]))
-    const selected = optional.filter(f => !f.includes('vision_wasm') || f.includes('nosimd') !== simd)
+    // The app fetches the model and engine once, with progress and resume.
+    const selected = optional.filter(f => !/\.(task|wasm)$/.test(f) &&
+      (!f.includes('vision_wasm') || f.includes('nosimd') !== simd))
     await Promise.allSettled(selected.map(async file => {
       const url = absolute(file)
       if (!(await cache.match(url))) await cache.add(new Request(url, {cache:'reload'}))

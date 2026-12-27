@@ -4,8 +4,8 @@ import { loadModel } from './handModel'
 let model: tasks.GestureRecognizer
 self.onmessage = async ({data}) => {
   try {
-    if (data.source) {
-      model = await loadModel(tasks, data.source)
+    if (data.files) {
+      model = await loadModel(tasks, data.files)
       self.postMessage({ready:true})
       return
     }
