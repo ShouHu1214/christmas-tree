@@ -1,7 +1,7 @@
 // Build-time substitution keeps the cache specific to both this release and this path.
 const prefix = 'noel:' + self.registration.scope + ':'
-const version = prefix + "7a86fb9bcdfd305d"
-const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-CxZUPQaq.css","assets/index-DqPwxjuR.js","assets/Scene-C33gSfM1.js"]
+const version = prefix + "fd3b19635839e769"
+const core = ["index.html","play.html","manifest.webmanifest","noel.svg","noel-180.png","noel-192.png","noel-512.png","assets/index-5lcEM-lp.css","assets/index-Sw-Rl_tE.js","assets/Scene-Nt4NIjqH.js"]
 const optional = ["assets/snow-waltz-Ddd0N8Ho.mp3","assets/vision.worker-OXryZ-0A.js","assets/vision_bundle-WOoBLUQl.js","vision/gesture_recognizer.task","vision/vision_wasm_internal.js","vision/vision_wasm_internal.wasm","vision/vision_wasm_nosimd_internal.js","vision/vision_wasm_nosimd_internal.wasm"]
 const absolute = path => new URL(path, self.registration.scope).href
 const known = new Set([...core, ...optional].map(absolute))
