@@ -191,7 +191,7 @@ const anchors: Record<Figure, { pins: Point[] & { length: 16 }; gifts: Point[] }
   },
 }
 
-function placeOrnaments(name: Figure, data: Uint8Array) {
+function* placeOrnaments(name: Figure, data: Uint8Array) {
   const store = (start: number, points: Point[]) => {
     points.forEach((p,j) => {
       const offset = (start+j)*4
@@ -200,6 +200,7 @@ function placeOrnaments(name: Figure, data: Uint8Array) {
     })
   }
   const trim = outline(name)
+  yield
   // Leave a clear margin around the lights and the star's narrow points.
   const border = new Uint8Array(256*256)
   for (const [x,y] of trim) {
@@ -208,6 +209,7 @@ function placeOrnaments(name: Figure, data: Uint8Array) {
       border.fill(1, j*256+column-8, j*256+column+9)
     }
   }
+  yield
   const { pins, gifts } = anchors[name]
   const slots: Point[] = [...pins]
   const occupied = [...pins, ...gifts]
@@ -232,6 +234,7 @@ function placeOrnaments(name: Figure, data: Uint8Array) {
     }
     slots.push(chosen)
     occupied.push(chosen)
+    if (slots.length % 16 === 0) yield
   }
   store(garlandStart, trim)
   store(photoStart, slots)
@@ -240,9 +243,7 @@ function placeOrnaments(name: Figure, data: Uint8Array) {
 
 const builders = { STAR: star, HEART: heart, GIFT: gift }
 const cached = new Map<Figure, Uint8Array>()
-export function figureData(name: Figure) {
-  const previous = cached.get(name)
-  if (previous) return previous
+function* buildFigure(name: Figure) {
   const data = new Uint8Array(band*2)
   const rand = randomSeries(1407)
   let i = 0
@@ -255,8 +256,45 @@ export function figureData(name: Figure) {
     for (let k=0; k<3; k++) data[i+band+k] = Math.round(128 + normal[k]*inv)
     data[i+band+3] = ribbon ? 255 : 0
   }
-  for (; i < garlandStart*4; i += 4) builders[name](rand, put)
-  placeOrnaments(name, data)
+  const build = builders[name]
+  for (; i < garlandStart*4; i += 4) {
+    build(rand, put)
+    if ((i+4) % (512*4) === 0) yield
+  }
+  yield* placeOrnaments(name, data)
   cached.set(name, data)
-  return data
+}
+
+// Each preset keeps its own random stream. An early tap finishes only the
+// outstanding work for that preset, with exactly the same particle positions.
+const pending = new Map<Figure, Generator<void>>([
+  ['STAR', buildFigure('STAR')], ['HEART', buildFigure('HEART')], ['GIFT', buildFigure('GIFT')],
+])
+function advance(name: Figure) {
+  if (pending.get(name)!.next().done) pending.delete(name)
+}
+
+export function figureData(name: Figure) {
+  while (pending.has(name)) advance(name)
+  return cached.get(name)!
+}
+
+export function warmFigures() {
+  let id = 0
+  const idle = typeof requestIdleCallback === 'function'
+  function schedule() {
+    if (!pending.size) return
+    id = idle ? requestIdleCallback(run, {timeout: 120}) : requestAnimationFrame(() => run())
+  }
+  function run(deadline?: IdleDeadline) {
+    const next = pending.keys().next()
+    if (next.done) return
+    const end = performance.now() + Math.min(1, deadline?.timeRemaining() ?? 1)
+    do {
+      advance(next.value)
+    } while (pending.has(next.value) && performance.now() < end)
+    schedule()
+  }
+  schedule()
+  return () => idle ? cancelIdleCallback(id) : cancelAnimationFrame(id)
 }

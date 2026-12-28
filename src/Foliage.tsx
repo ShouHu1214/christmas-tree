@@ -97,21 +97,27 @@ export function Foliage({ state, quality, background, economy }: {
           int idx=gl_VertexID%3;
           vec2 corner=idx==2?vec2(1.,0.):vec2(0.,float(idx)-.5);
           vec3 root=position*(1./2048.);
-          vec3 cloud=away*(1./1024.);
           vec3 tip=shoot;
           float phase=light.b*6.283;
           float wave=sin(time*(.55+light.g)+phase);
-          float f=smoothstep(.0, 1., formed);
-          vec3 centre=mix(cloud, root, f);
-          centre.y+=wave*mix(.65,.022,f);
-          centre.x+=sin(time*.6+centre.y)*(.04*f+.4*(1.-f));
-          vec4 mv=modelViewMatrix*vec4(centre,1.);
+          // Damping approaches zero asymptotically. Snap the invisible tail
+          // so a settled cloud can skip all the branch and material work.
+          float f=smoothstep(.001,.999,formed);
+          vec4 mv=vec4(0.,0.,0.,1.);
+          if(shapeAmount<1.) {
+            vec3 centre=mix(away*(1./1024.),root,f);
+            centre.y+=wave*mix(.65,.022,f);
+            centre.x+=sin(time*.6+centre.y)*(.04*f+.4*(1.-f));
+            mv=modelViewMatrix*vec4(centre,1.);
+          }
           vec3 targetTint=vec3(0.);
           float shimmer=0.;
           float ribbon=0.;
           float face=1.;
-          float drift=smoothstep(.93,1.,light.b);
+          float drift=0.;
+          float textAmount=shapeAmount*(1.-figureMix);
           if(shapeAmount>0.) {
+            drift=smoothstep(.93,1.,light.b);
             shimmer=.5+tMotion*.5*sin(time*(1.5+light.g*1.5)+phase);
             int id=gl_VertexID/3;
             vec4 point=readPattern(id,0);
@@ -124,15 +130,18 @@ export function Foliage({ state, quality, background, economy }: {
             target.xy+=.055*vec2(wave,2.*shimmer-1.);
             target+=drift*figureMix*(n*(1.75+.76*wave)+vec3(wave,shimmer-.5,light.g));
             mv.xyz=mix(mv.xyz,target,shapeAmount);
-            targetTint=material.rgb*(.75+.34*shimmer+.11*corner.x);
-            targetTint+=vec3(1.,.88,.63)*smoothstep(.93,1.,shimmer)*point.w*.56;
+            if(textAmount>0.) {
+              targetTint=material.rgb*(.75+.34*shimmer+.11*corner.x);
+              targetTint+=vec3(1.,.88,.63)*smoothstep(.93,1.,shimmer)*point.w*.56;
+            }
           }
           // Neighbouring facets grow out along the same branch. Keep a
           // non-zero radial vector even at the very tip of the tree.
           float crystal=tParticles.y*(1.-shapeAmount);
           vec3 branch=vec3(0.);
           float shell=0., row=0.;
-          if(tParticles.y>0.) {
+          float needles=mix(f,figureMix,shapeAmount);
+          if(tParticles.y>0. && needles>0.) {
             float h=(${height/2}. - root.y)/${height}.;
             vec3 radial=vec3(root.x,.01,root.z);
             float span=length(radial);
@@ -147,30 +156,37 @@ export function Foliage({ state, quality, background, economy }: {
           vec3 dir=mat3(modelViewMatrix)*tip;
           vec2 perp=normalize(vec2(-dir.y,dir.x)+vec2(.0001));
           float px=max(.001, -mv.z*pixel*.828);
-          float w=max(px*1.25,width*(.66+light.g*.68));
-          // Fill subpixel gaps without thickening the scattered particles or figures.
-          float cover=max(px*1.84,max(.285,width*1.45)*(.91+.26*light.g));
-          w=mix(w,cover,crystal);
-          w*=1.-.49*shapeAmount*figureMix;
-          float speck=max(px*1.65, .028+.088*light.r);
-          speck=mix(speck,max(px*2.05,.08+.105*shimmer),shapeAmount);
-          float textAmount=shapeAmount*(1.-figureMix);
-          float needles=mix(f,figureMix,shapeAmount);
-          mv.xyz+=dir*(corner.x*needles)*(1.-.48*shapeAmount);
-          mv.xy+=perp*corner.y*mix(speck,w,needles);
-          mv.xy+=vec2(perp.y,-perp.x)*speck*(corner.x-.5)*(1.-needles);
+          float w=0.;
+          if(needles>0.) {
+            w=max(px*1.25,width*(.66+light.g*.68));
+            // Fill subpixel gaps without thickening scattered particles or figures.
+            float cover=max(px*1.84,max(.285,width*1.45)*(.91+.26*light.g));
+            w=mix(w,cover,crystal)*(1.-.49*shapeAmount*figureMix);
+            mv.xyz+=dir*(corner.x*needles)*(1.-.48*shapeAmount);
+          }
+          if(needles<1.) {
+            float speck=max(px*1.65,.028+.088*light.r);
+            speck=mix(speck,max(px*2.05,.08+.105*shimmer),shapeAmount);
+            w=mix(speck,w,needles);
+            mv.xy+=vec2(perp.y,-perp.x)*speck*(corner.x-.5)*(1.-needles);
+          }
+          mv.xy+=perp*corner.y*w;
           gl_Position=projectionMatrix*mv;
-          vec3 sparks=mix(tDust[0],tDust[1],step(.62,light.g));
-          sparks*=.68+.28*wave*tMotion+.18*corner.x;
-          if(f==0. && shapeAmount==0.) {
-            tint=sparks;
-            return;
+          if(textAmount==1.) { tint=targetTint; return; }
+          vec3 sparks=vec3(0.);
+          if(f<1.) {
+            sparks=mix(tDust[0],tDust[1],step(.62,light.g));
+            sparks*=.68+.28*wave*tMotion+.18*corner.x;
+            if(f==0. && shapeAmount==0.) { tint=sparks; return; }
           }
           float sun=light.r*light.r;
-          vec3 pine=mix(tPine[0],tPine[1],min(1.,sun*2.));
-          pine=mix(pine,tPine[2],max(0.,sun*2.-1.));
-          pine+=vec3(.18,.19,.14)*max(0.,light.g-.64);
-          pine*=.56+corner.x*.8;
+          vec3 pine=vec3(0.);
+          if(max(tParticles.x,tParticles.y)<1.) {
+            pine=mix(tPine[0],tPine[1],min(1.,sun*2.));
+            pine=mix(pine,tPine[2],max(0.,sun*2.-1.));
+            pine+=vec3(.18,.19,.14)*max(0.,light.g-.64);
+            pine*=.56+corner.x*.8;
+          }
           if(tParticles.x>0.) {
             // Preserve warm shadow at the bases and roll the tips into cream.
             float lit=clamp(.12+.7*sun+.18*light.g+.12*corner.x,0.,1.);

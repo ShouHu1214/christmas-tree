@@ -27,11 +27,12 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
   const confirm = poseTracker()
   const trackPhoto = photoTracker(onPhoto)
   let showing = false, pinchHeld = false, suppressPalm = false
+  let overlayDrawn = false
   let accepted: string | null = null
   let raf = 0, last = -100, missed = 0, errors = 0
   let lastFrame = performance.now(), direct = !capture
   let zoom = 1, blank = 0
-  const idle = () => { motion.current = { x: 0, y: 0 } }
+  const idle = () => { motion.current.x = motion.current.y = 0 }
 
   let stopped = false
   async function processFrame(now: number) {
@@ -71,7 +72,11 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
     const result = await model.detect(input, now)
     if (stopped) return
     const hand = result.landmarks[0]
-    ctx?.clearRect(0, 0, w, h)
+    // Only dirty the transparent preview layer when a skeleton was on it.
+    if (overlayDrawn) {
+      ctx?.clearRect(0, 0, w, h)
+      overlayDrawn = false
+    }
     if (!hand || hand.length < 21) {
       idle()
       confirm(null, now)
@@ -115,9 +120,11 @@ export function trackHands({ player, overlay, vision, model, motion, bindings, o
       else if (key !== accepted) status('请保持 · ' + name)
       else status((name === '张掌' || name === '握拳' ? '已' : '') + name + ' · ' + actionLabel(action))
       const axis = (n: number) => Math.abs(n) < .1 ? 0 : n
-      motion.current = { x: axis(.5 - points[9].x) * 4, y: axis(points[9].y - .5) * 2 }
+      motion.current.x = axis(.5 - points[9].x) * 4
+      motion.current.y = axis(points[9].y - .5) * 2
     }
     if (ctx && draw && overlay.clientWidth) {
+      overlayDrawn = true
       draw.drawConnectors(points, vision.GestureRecognizer.HAND_CONNECTIONS, {color:'#ffcc40',lineWidth:4})
       draw.drawLandmarks(points, {color:'#fff',fillColor:'#fff',radius:4})
     }

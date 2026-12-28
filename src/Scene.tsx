@@ -17,7 +17,8 @@ import { PhotoOrnaments } from './PhotoOrnaments'
 // Keep the initial framing clear of the title and the controls, even in narrow portrait.
 function View({ reset, motion, sceneState, onReady, quality, active, adjust, meter }: SceneProps & {adjust:(fps: number)=>void}) {
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null)
-  const { camera, size } = useThree()
+  const camera = useThree(s => s.camera)
+  const size = useThree(s => s.size)
   const frames = useRef({ elapsed: 0, count: 0, warmup: 2 })
   const busy = useRef(false)
   const velocity = useRef({ x: 0, y: 0 })
@@ -43,9 +44,10 @@ function View({ reset, motion, sceneState, onReady, quality, active, adjust, met
     controls.saveState()
     velocity.current.x = velocity.current.y = 0
     busy.current = false
-  }, [size, camera, reset])
+  }, [size.width, size.height, camera, reset])
   useLayoutEffect(() => {
     frames.current = { elapsed: 0, count: 0, warmup: 2 }
+    report.current.elapsed = report.current.count = 0
   }, [quality, active])
   useLayoutEffect(() => {
     const id = requestAnimationFrame(onReady)
@@ -77,7 +79,9 @@ function View({ reset, motion, sceneState, onReady, quality, active, adjust, met
     if (sample.warmup > 0) { sample.warmup -= dt; return }
     sample.elapsed += Math.min(delta, .25)
     sample.count++
-    if (sample.elapsed >= 4) {
+    // React to sustained sub-30 fps sooner. Keep a longer window for small
+    // dips and recovery so a single transition cannot make the quality pump.
+    if (sample.elapsed >= 4 || (sample.elapsed >= 1.8 && sample.count < 30 * sample.elapsed)) {
       adjust(sample.count / sample.elapsed)
       frames.current = { elapsed: 0, count: 0, warmup: 1 }
     }

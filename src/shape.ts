@@ -1,8 +1,8 @@
-import { createContext, useLayoutEffect, useMemo } from 'react'
+import { createContext, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { randomSeries } from './layout'
-import { band, rows, figureData } from './figures'
+import { band, rows, figureData, warmFigures } from './figures'
 import type { TreeState } from './settings'
 
 function sampleShape(text: string) {
@@ -75,6 +75,7 @@ export const ShapeContext = createContext(createTransition())
 
 export function useShapeTransition(state: TreeState, notify: (message: string) => void, reset: number) {
   const shape = useMemo(createTransition, [])
+  useEffect(warmFigures, [])
   const text = typeof state === 'object' ? state.shape.trim() : ''
   const figure = typeof state === 'string' && state !== 'FORMED' && state !== 'CHAOS' ? state : null
   const key = figure ?? (text ? 'text:' + text : '')
@@ -91,9 +92,11 @@ export function useShapeTransition(state: TreeState, notify: (message: string) =
     // state. No previous morph needs to finish before the next one can begin.
     const offset = target.length
     const mix = shape.progress.value
-    if (mix >= 1) bytes.copyWithin(offset, 0, offset)
-    else for (let i=0; i<offset; i++) {
-      bytes[i+offset] = Math.round(bytes[i+offset]*(1-mix) + bytes[i]*mix)
+    if (shape.raw > .003) {
+      if (mix >= 1) bytes.copyWithin(offset, 0, offset)
+      else for (let i=0; i<offset; i++) {
+        bytes[i+offset] = Math.round(bytes[i+offset]*(1-mix) + bytes[i]*mix)
+      }
     }
     bytes.set(target)
     texture.needsUpdate = true
@@ -149,13 +152,17 @@ export const samplePattern = `
   uniform mat3 turn;
   vec4 readPattern(int id, int layer) {
     ivec2 cell = ivec2(id%256,id/256 + layer*${rows});
-    return mix(texelFetch(pattern,cell+ivec2(0,${rows*2}),0), texelFetch(pattern,cell,0),progress);
+    vec4 current=texelFetch(pattern,cell,0);
+    if(progress>=1.) return current;
+    return mix(texelFetch(pattern,cell+ivec2(0,${rows*2}),0),current,progress);
   }
   vec3 patternPoint(vec3 packedPoint, float t) {
     vec3 local=(packedPoint*255.-128.)/12.;
+    vec3 origin=(modelViewMatrix*vec4(0.,1.,0.,1.)).xyz;
+    if(figureMix>=1.) return origin+turn*local;
     float a=.095*sin(t*.82)*(1.-figureMix);
     local.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*local.xz;
-    return (modelViewMatrix*vec4(0.,1.,0.,1.)).xyz+mix(local,turn*local,figureMix);
+    return origin+mix(local,turn*local,figureMix);
   }
   float depthLight(vec3 viewPoint) {
     float z=viewPoint.z-(modelViewMatrix*vec4(0.,1.,0.,1.)).z;
